@@ -950,6 +950,7 @@ private fun MaxModuleScreen(page: MaxPage) {
     var output by remember { mutableStateOf("Conecte o serviço MAX na aba Ferramentas.") }
     var busy by remember { mutableStateOf(false) }
     var packageName by remember { mutableStateOf("") }
+    var confirmForceStop by remember { mutableStateOf(false) }
     var backupSource by remember { mutableStateOf("") }
     var backupDestination by remember { mutableStateOf("") }
     var backupFolder by remember { mutableStateOf("/storage/emulated/0/MAX_Backups") }
@@ -1004,6 +1005,17 @@ private fun MaxModuleScreen(page: MaxPage) {
                 item { OutlinedTextField(packageName, { packageName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Pacote do aplicativo") }, singleLine = true) }
                 item { Button(onClick = { val intent = context.packageManager.getLaunchIntentForPackage(packageName.trim()); if (intent != null) context.startActivity(intent) else output = "Activity pública não encontrada." }, enabled = packageName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Iniciar aplicativo") } }
                 item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${packageName.trim()}"))) }, enabled = packageName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Abrir detalhes do aplicativo") } }
+            }
+            MaxPage.PROCESSES -> {
+                item { OutlinedTextField(packageName, { packageName = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Pacote do aplicativo") }, placeholder = { Text("com.exemplo.app") }) }
+                item { Button(onClick = { run("processes") }, enabled = !busy && MaxShizukuService.isConnected(), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Memory, null); Spacer(Modifier.width(8.dp)); Text("Atualizar lista de processos") } }
+                item { OutlinedButton(onClick = { run("packages") }, enabled = !busy && MaxShizukuService.isConnected(), modifier = Modifier.fillMaxWidth()) { Text("Listar aplicativos instalados") } }
+                item {
+                    OutlinedButton(onClick = { confirmForceStop = true }, enabled = packageName.isNotBlank() && !busy && MaxShizukuService.isConnected(), modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.StopCircle, null); Spacer(Modifier.width(8.dp)); Text("Forçar parada do aplicativo")
+                    }
+                }
+                item { Text("A parada forçada pode interromper tarefas em andamento. O Android pode reiniciar serviços essenciais; pacotes protegidos pelo MAX são bloqueados.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             MaxPage.BACKUP -> {
                 item { OutlinedTextField(backupSource, { backupSource = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Caminho de origem") }, placeholder = { Text("/storage/emulated/0/Download/arquivo") }) }
@@ -1145,6 +1157,18 @@ private fun MaxModuleScreen(page: MaxPage) {
                 }
             }
         }
+    }
+    if (confirmForceStop) {
+        AlertDialog(
+            onDismissRequest = { confirmForceStop = false },
+            title = { Text("Forçar parada?") },
+            text = { Text("O MAX solicitará ao Android que encerre o aplicativo " + packageName.trim() + ". Essa ação pode interromper tarefas em andamento.") },
+            confirmButton = { TextButton(onClick = {
+                confirmForceStop = false
+                scope.launch { busy = true; output = withContext(Dispatchers.IO) { MaxShizukuService.forceStopPackage(packageName) }; busy = false }
+            }) { Text("Confirmar parada", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmForceStop = false }) { Text("Cancelar") } }
+        )
     }
 }
 
