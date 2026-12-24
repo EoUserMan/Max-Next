@@ -350,7 +350,7 @@ class MaxUserService : IMaxUserService.Stub {
 
     override fun forceStopPackage(packageName: String): String {
         val clean = packageName.trim()
-        if (!clean.matches(Regex("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+"))) return "ERRO: nome de pacote inválido."
+        if (!clean.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return "ERRO: nome de pacote inválido."
         if (clean == "com.android.systemui" || clean == "android" || clean == "com.eouser.shizukumax") return "ERRO: pacote protegido pelo MAX."
         return try {
             val process = ProcessBuilder("am", "force-stop", clean).redirectErrorStream(true).start()
