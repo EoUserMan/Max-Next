@@ -99,9 +99,9 @@ class MaxUserService : IMaxUserService.Stub {
             }
             if (!process.waitFor(8, TimeUnit.SECONDS)) {
                 process.destroyForcibly()
-                "Tempo limite excedido.\\n$output"
+                "Tempo limite excedido.\n$output"
             } else {
-                "exit=${process.exitValue()}\\n$output"
+                "exit=${process.exitValue()}\n$output"
             }
         } catch (e: Exception) {
             "Falha: ${e.message ?: e.javaClass.simpleName}"
