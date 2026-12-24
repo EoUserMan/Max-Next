@@ -4,35 +4,46 @@ import android.content.Context
 import android.os.IBinder
 import java.lang.reflect.Method
 
-/**
- * MAX client for its own Binder service. No Shizuku manager API is used here.
- * The server is launched separately by an ADB/root shell.
- */
+/** Client for MAX's own Binder service; it never uses the external Shizuku app. */
 object MaxShizukuService {
     @Volatile private var remote: IMaxUserService? = null
+    @Volatile private var lastError = "Ainda não verificado"
+
+    private fun allowHiddenApi() {
+        val c = Class.forName("dalvik.system.VMRuntime")
+        val runtime = c.getDeclaredMethod("getRuntime").apply { isAccessible = true }.invoke(null)
+        c.getDeclaredMethod("setHiddenApiExemptions", Array<String>::class.java)
+            .apply { isAccessible = true }.invoke(runtime, arrayOf("Landroid/os/ServiceManager;"))
+    }
 
     @Synchronized
     fun bind(context: Context, onState: (String) -> Unit) {
         try {
+            allowHiddenApi()
             val manager = Class.forName("android.os.ServiceManager")
-            val getService: Method = manager.getDeclaredMethod("getService", String::class.java)
-            getService.isAccessible = true
-            val binder = getService.invoke(null, MaxServer.SERVICE_NAME) as? IBinder
+            val get = manager.getDeclaredMethod("getService", String::class.java).apply { isAccessible = true }
+            val binder = get.invoke(null, MaxServer.SERVICE_NAME) as? IBinder
             if (binder == null || !binder.isBinderAlive) {
                 remote = null
-                onState("Servidor MAX parado. Inicie o MAX Server pelo ADB ou ROOT.")
+                lastError = "Binder MAX não registrado"
+                onState("MAX Server parado. Inicie por ROOT ou ADB sem fio.")
                 return
             }
-            remote = IMaxUserService.Stub.asInterface(binder)
-            onState("MAX Server conectado • UID ${android.os.Process.myUid()}")
+            val api = IMaxUserService.Stub.asInterface(binder)
+                ?: throw IllegalStateException("Interface Binder MAX inválida")
+            binder.linkToDeath({ remote = null; lastError = "Processo MAX Server encerrado" }, 0)
+            remote = api
+            lastError = ""
+            onState("MAX Server conectado • Binder ativo")
         } catch (t: Throwable) {
             remote = null
-            onState("Não foi possível conectar ao MAX Server: ${t.message ?: t.javaClass.simpleName}")
+            lastError = t.message ?: t.javaClass.simpleName
+            onState("Falha ao conectar ao MAX Server: $lastError")
         }
     }
 
     fun isConnected(): Boolean = remote?.asBinder()?.isBinderAlive == true
-
+    fun connectionError(): String = lastError
     fun runtimeInfo(): String = remote?.getRuntimeInfo() ?: "MAX Server ainda não conectado."
     fun runDiagnostic(commandId: String): String = remote?.runDiagnostic(commandId) ?: "MAX Server ainda não conectado."
     fun listDirectory(path: String): List<String> = remote?.listDirectory(path)?.toList() ?: listOf("ERRO: MAX Server desconectado.")
@@ -56,8 +67,5 @@ object MaxShizukuService {
     fun listBackupVersions(backupDirectory: String): List<String> = remote?.listBackupVersions(backupDirectory)?.toList() ?: emptyList()
     fun forceStopPackage(packageName: String): String = remote?.forceStopPackage(packageName) ?: "MAX Server desconectado."
 
-    @Synchronized
-    fun unbind() {
-        remote = null
-    }
+    @Synchronized fun unbind() { remote = null }
 }
