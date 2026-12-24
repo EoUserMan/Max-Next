@@ -10,4 +10,8 @@ interface IMaxUserService {
     String renamePath(String path, String newName);
     String copyPath(String source, String destination);
     String movePath(String source, String destination);
+    String getFileInfo(String path);
+    String[] searchFiles(String root, String query);
+    String createZip(String source, String destinationZip);
+    String extractZip(String sourceZip, String destinationDirectory);
 }
