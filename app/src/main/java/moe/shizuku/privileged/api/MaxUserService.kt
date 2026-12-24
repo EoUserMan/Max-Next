@@ -170,7 +170,7 @@ class MaxUserService : IMaxUserService.Stub {
         return try {
             file.readText(Charsets.UTF_8)
         } catch (e: Exception) {
-            "ERRO: não foi possível ler o arquivo: \${e.message}"
+            "ERRO: não foi possível ler o arquivo: ${e.message}"
         }
     }
 
@@ -179,8 +179,8 @@ class MaxUserService : IMaxUserService.Stub {
         if (!file.exists() || !file.isFile) return "ERRO: arquivo não encontrado."
         if (content.toByteArray(Charsets.UTF_8).size > 512 * 1024) return "ERRO: limite de 512 KB excedido."
         val parent = file.parentFile ?: return "ERRO: pasta do arquivo inválida."
-        val temp = File(parent, ".\${file.name}.max-tmp")
-        val backup = File(parent, ".\${file.name}.max-backup")
+        val temp = File(parent, ".${file.name}.max-tmp")
+        val backup = File(parent, ".${file.name}.max-backup")
         if (temp.exists() || backup.exists()) return "ERRO: operação anterior deixou arquivos temporários; verifique a pasta."
         return try {
             temp.writeText(content, Charsets.UTF_8)
@@ -198,7 +198,7 @@ class MaxUserService : IMaxUserService.Stub {
         } catch (e: Exception) {
             temp.delete()
             if (backup.exists() && !file.exists()) backup.renameTo(file)
-            "ERRO ao salvar: \${e.message}"
+            "ERRO ao salvar: ${e.message}"
         }
     }
 
