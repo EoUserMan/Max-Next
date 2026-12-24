@@ -530,7 +530,7 @@ private fun FileManagerScreen(rootUri: Uri?, onChooseFolder: () -> Unit) {
         AlertDialog(
             onDismissRequest = { showProperties = false },
             title = { Text("Propriedades") },
-            text = { Text(selectedItem?.let { "Nome: \${it.name}\\nTipo: \${if (it.isDirectory) "Pasta" else it.type}\\nTamanho: \${it.length()} bytes\\nURI: \${it.uri}" } ?: "Item não disponível.") },
+            text = { Text(propertiesText) },
             confirmButton = { TextButton(onClick = { showProperties = false }) { Text("Fechar") } }
         )
     }
