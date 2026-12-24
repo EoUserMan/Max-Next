@@ -230,7 +230,7 @@ class MaxUserService : IMaxUserService.Stub {
             if (depth > 20 || results.size >= 500) return
             val children = dir.listFiles() ?: return
             for (child in children) {
-                if (child.name.contains(needle, ignoreCase = true)) results.add((if (child.isDirectory) "DIR" else "FILE") + "\t" + (if (child.isFile) child.length() else 0L) + "\t" + child.absolutePath)
+                if (child.name.contains(needle, ignoreCase = true)) results.add((if (child.isDirectory) "DIR" else "FILE") + "\t" + (if (child.isFile) child.length() else 0L) + "\t" + child.lastModified() + "\t" + child.absolutePath)
                 if (child.isDirectory && !child.name.startsWith(".")) walk(child, depth + 1)
                 if (results.size >= 500) return
             }
@@ -457,7 +457,7 @@ class MaxUserService : IMaxUserService.Stub {
                 .map { file ->
                     val kind = if (file.isDirectory) "DIR" else "FILE"
                     val size = if (file.isFile) file.length().toString() else "-"
-                    "$kind\t$size\t${file.name}"
+                    "$kind\t$size\t${file.lastModified()}\t${file.name}"
                 }.toTypedArray()
         } catch (e: Exception) {
             arrayOf("ERRO: ${e.message ?: e.javaClass.simpleName}")
