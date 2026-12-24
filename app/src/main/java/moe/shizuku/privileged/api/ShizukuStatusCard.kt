@@ -102,46 +102,95 @@ fun ShizukuStatusCard() {
         }
     }
 
-    Card(shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().then(Modifier), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Icon(Icons.Default.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(8.dp))
-                    Text("SERVIÇO SHIZUKU", style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.weight(1f))
-                    AssistChip(
-                        onClick = { refreshKey++ },
-                        label = { Text(if (!connected) "Desconectado" else if (granted) "Autorizado" else "Conectado") }
+    Card(shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Icon(Icons.Default.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Text("SERVIÇO SHIZUKU", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                AssistChip(
+                    onClick = { refreshKey++ },
+                    label = { Text(if (!connected) "Parado" else if (granted) "Autorizado" else "Conectado") }
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.size(68.dp)
+                ) {
+                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Icon(
+                            if (connected) Icons.Default.CheckCircle else Icons.Default.Bolt,
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        when {
+                            !connected -> "Parado"
+                            granted -> "Em execução"
+                            else -> "Aguardando autorização"
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        when {
+                            !connected -> "Nenhum Binder Shizuku foi encontrado"
+                            granted -> "O serviço está pronto para os módulos MAX"
+                            else -> "Conceda a permissão ao Shizuku-Max"
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(
-                    when {
-                        !connected -> "Servidor Shizuku não encontrado"
-                        granted -> "Shizuku conectado e autorizado"
-                        else -> "Servidor conectado — permissão necessária"
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    when {
-                        !connected -> "Instale e inicie o aplicativo Shizuku ou Sui. O Shizuku-Max usa a API oficial para receber o Binder; ele não inicia um servidor privilegiado sozinho."
-                        !granted -> "O serviço está ativo. Autorize o Shizuku-Max na tela de permissões do Shizuku para liberar as funções compatíveis."
-                        serverUid == 0 -> "Modo ROOT • UID 0"
-                        serverUid == 2000 -> "Modo ADB • UID 2000"
-                        else -> "Serviço ativo • UID $serverUid"
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
-
+            androidx.compose.material3.Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Atual", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (connected) "Ativo" else "—", fontWeight = FontWeight.Bold)
+                    }
+                    androidx.compose.material3.VerticalDivider()
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Padrão", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Por Wi-Fi", fontWeight = FontWeight.Bold)
+                    }
+                    androidx.compose.material3.VerticalDivider()
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Método", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (connected) "ADB/ROOT" else "—", fontWeight = FontWeight.Bold)
+                    }
+                    androidx.compose.material3.VerticalDivider()
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("UID", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (connected) serverUid.toString() else "—", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             if (!connected) {
                 Button(onClick = { openShizukuManager() }, modifier = Modifier.fillMaxWidth()) {
                     androidx.compose.material3.Icon(Icons.Default.OpenInNew, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Abrir / instalar Shizuku")
+                    Text("Abrir gerenciador de serviço")
                 }
             } else if (!granted) {
                 Button(
@@ -156,22 +205,23 @@ fun ShizukuStatusCard() {
                 ) {
                     androidx.compose.material3.Icon(Icons.Default.Security, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Solicitar permissão")
+                    Text("Autorizar Shizuku-Max")
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(8.dp))
-                    Text("A API oficial está pronta para os módulos MAX.")
+                    Text("Acesso concedido aos módulos MAX.")
                 }
             }
             OutlinedButton(onClick = { refreshKey++ }, modifier = Modifier.fillMaxWidth()) {
                 androidx.compose.material3.Icon(Icons.Default.Refresh, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Verificar conexão")
+                Text("Verificar serviço")
             }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Text(
-                "A conexão ADB/ROOT é fornecida pelo Shizuku/Sui. A permissão do Shizuku-Max é separada das permissões de outros aplicativos.",
+                "A inicialização independente do servidor MAX ainda precisa ser integrada. Neste build, a conexão é feita pela API oficial do Shizuku/Sui.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
