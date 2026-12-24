@@ -901,9 +901,23 @@ private fun MaxModuleScreen(page: MaxPage) {
         }
         when (page) {
             MaxPage.PERMISSIONS -> {
-                item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Gerenciar aplicativos e permissões") } }
-                item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }, modifier = Modifier.fillMaxWidth()) { Text("Permissões do Shizuku-Max") } }
-                item { Text("O Android exige confirmação do usuário para permissões sensíveis. O MAX não concede permissões silenciosamente.", style = MaterialTheme.typography.bodySmall) }
+                item { OutlinedTextField(packageName, { packageName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Pacote do aplicativo") }, singleLine = true, placeholder = { Text(context.packageName) }) }
+                item {
+                    Button(onClick = {
+                        val target = packageName.trim().ifBlank { context.packageName }
+                        output = runCatching {
+                            @Suppress("DEPRECATION")
+                            val info = context.packageManager.getPackageInfo(target, PackageManager.GET_PERMISSIONS)
+                            val requested = info.requestedPermissions ?: emptyArray()
+                            if (requested.isEmpty()) "O aplicativo não declarou permissões." else requested.joinToString("\n") { permission ->
+                                val granted = context.packageManager.checkPermission(permission, target) == PackageManager.PERMISSION_GRANTED
+                                (if (granted) "✓ CONCEDIDA  " else "○ NÃO CONCEDIDA  ") + permission
+                            }
+                        }.getOrElse { "Não foi possível consultar o pacote: " + it.message }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Consultar permissões declaradas") }
+                }
+                item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageName.trim().ifBlank { context.packageName }))) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir configurações do aplicativo") } }
+                item { Text("O MAX mostra permissões declaradas e estado de concessão. A alteração de permissões protegidas continua sob controle do Android e do usuário.", style = MaterialTheme.typography.bodySmall) }
             }
             MaxPage.ACTIVITY -> {
                 item { OutlinedTextField(packageName, { packageName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Pacote do aplicativo") }, singleLine = true) }
