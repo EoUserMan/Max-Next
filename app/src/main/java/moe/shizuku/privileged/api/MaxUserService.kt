@@ -318,6 +318,35 @@ class MaxUserService : IMaxUserService.Stub {
         } else "ERRO: não foi possível excluir o item."
     }
 
+
+    override fun createVersionedBackup(source: String, backupDirectory: String): String {
+        val from = safeSharedFile(source) ?: return "ERRO: origem não permitida."
+        val folder = safeSharedFile(backupDirectory) ?: return "ERRO: pasta de backup não permitida."
+        if (!from.exists()) return "ERRO: origem não encontrada."
+        if (from.isDirectory && folder.path.startsWith(from.path + File.separator)) return "ERRO: o backup não pode ficar dentro da própria origem."
+        return try {
+            if (!folder.exists() && !folder.mkdirs()) return "ERRO: não foi possível criar a pasta de backups."
+            if (!folder.isDirectory) return "ERRO: destino não é uma pasta."
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+            val base = from.name.ifBlank { "root" }.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            var destination = File(folder, "${base}_${stamp}")
+            var suffix = 1
+            while (destination.exists()) { destination = File(folder, "${base}_${stamp}_${suffix++}") }
+            copyTree(from, destination, intArrayOf(0), 0)
+            "BACKUP_OK\\t${destination.absolutePath}"
+        } catch (e: Exception) { "ERRO ao criar versão: ${e.message ?: "falha de cópia"}" }
+    }
+
+    override fun listBackupVersions(backupDirectory: String): Array<String> {
+        val folder = safeSharedFile(backupDirectory) ?: return arrayOf("ERRO: pasta não permitida.")
+        if (!folder.exists()) return emptyArray()
+        if (!folder.isDirectory) return arrayOf("ERRO: destino não é uma pasta.")
+        return folder.listFiles()?.sortedByDescending { it.lastModified() }?.take(500)?.map { file ->
+            val size = if (file.isFile) file.length() else directorySize(file, 0)
+            "${file.absolutePath}\\t${file.lastModified()}\\t$size"
+        }?.toTypedArray() ?: emptyArray()
+    }
+
     private fun safeSharedFile(path: String): File? = try {
         val root = File("/storage/emulated/0").canonicalFile
         val candidate = File(path).canonicalFile
