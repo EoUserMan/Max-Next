@@ -405,20 +405,131 @@ private fun openDocument(context: android.content.Context, file: DocumentFile) {
 
 @Composable
 private fun ToolsScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var serviceStatus by remember { mutableStateOf(if (MaxShizukuService.isConnected()) "Serviço MAX conectado" else "Serviço MAX ainda não conectado") }
+    var output by remember { mutableStateOf("Conecte o serviço para executar diagnósticos.") }
+    var directory by remember { mutableStateOf("/storage/emulated/0") }
+    var busy by remember { mutableStateOf(false) }
+
+    val diagnostics = listOf(
+        "identity" to "Identidade do processo privilegiado",
+        "android" to "Versão do Android",
+        "model" to "Modelo do dispositivo",
+        "storage" to "Espaço de armazenamento",
+        "battery" to "Estado da bateria",
+        "packages" to "Pacotes de aplicativos de usuário",
+        "display-size" to "Resolução da tela",
+        "display-density" to "Densidade da tela",
+        "memory" to "Memória do sistema"
+    )
+
+    fun runDiagnostic(id: String) {
+        if (!MaxShizukuService.isConnected()) {
+            output = "Conecte o serviço MAX primeiro."
+            return
+        }
+        scope.launch {
+            busy = true
+            output = "Executando diagnóstico…"
+            output = withContext(Dispatchers.IO) { MaxShizukuService.runDiagnostic(id) }
+            busy = false
+        }
+    }
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(top = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier.fillMaxSize().padding(top = 18.dp),
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Text("Ferramentas MAX", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("Módulos que serão conectados ao serviço Shizuku nas próximas etapas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Serviço remoto executado pelo Shizuku, com operações controladas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        items(listOf(
-            "MAX Control" to "Gerenciamento de permissões de aplicativos",
-            "MAX Terminal" to "Terminal integrado",
-            "Shell" to "Comandos no contexto autorizado",
-            "MAX Automation" to "Rotinas e gatilhos",
-            "MAX Developer" to "Logs e diagnóstico"
-        )) { (title, subtitle) -> ModuleCard(title, subtitle, Icons.Default.Build) }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("MAX CORE • USER SERVICE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(serviceStatus, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Button(
+                        onClick = {
+                            MaxShizukuService.bind(context) { serviceStatus = it }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Power, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Conectar serviço MAX")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            MaxShizukuService.unbind()
+                            serviceStatus = "Serviço MAX desconectado."
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Desconectar serviço") }
+                }
+            }
+        }
+        item {
+            Text("MAX TERMINAL • DIAGNÓSTICOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        items(diagnostics) { (id, label) ->
+            OutlinedButton(
+                onClick = { runDiagnostic(id) },
+                enabled = !busy && MaxShizukuService.isConnected(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Terminal, contentDescription = null)
+                Spacer(Modifier.width(10.dp))
+                Text(label)
+            }
+        }
+        item {
+            Text("MAX EXPLORER • LISTAGEM", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            OutlinedTextField(
+                value = directory,
+                onValueChange = { directory = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Caminho no armazenamento compartilhado") },
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        output = "Lendo diretório…"
+                        val result = withContext(Dispatchers.IO) {
+                            MaxShizukuService.listDirectory(directory.trim()).joinToString("\\n")
+                        }
+                        output = result
+                        busy = false
+                    }
+                },
+                enabled = !busy && MaxShizukuService.isConnected() && directory.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.FolderOpen, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Listar pasta")
+            }
+            Text(
+                "A listagem é somente leitura e limitada ao armazenamento compartilhado. Android/data e Android/obb dependem das regras da versão do Android e do fabricante.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        item {
+            Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("SAÍDA", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.weight(1f))
+                        if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    }
+                    Text(output, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
     }
 }
