@@ -49,7 +49,7 @@ class MaxUserService(private val authorizedAppUid: Int) : IMaxUserService.Stub()
         val caller = Binder.getCallingUid()
         if (caller != requestedUid || requestedUid <= 1000 || !packageBelongsToUid(packageName, requestedUid)) return false
         return permissionLock.withLock {
-            val row = "$requestedUid\\t$packageName"
+            val row = "$requestedUid\t$packageName"
             val rows = records(requestsFile).toMutableList()
             if (row !in rows) rows.add(row)
             runCatching { saveRecords(requestsFile, rows) }.isSuccess
