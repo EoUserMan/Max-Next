@@ -266,6 +266,9 @@ private fun ModuleCard(
 private fun AppsScreen() {
     val context = LocalContext.current
     val pm = context.packageManager
+    val scope = rememberCoroutineScope()
+    var stopTarget by remember { mutableStateOf<String?>(null) }
+    var actionStatus by remember { mutableStateOf("") }
     var apps by remember { mutableStateOf<List<ApplicationInfo>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var showSystem by remember { mutableStateOf(true) }
@@ -335,6 +338,8 @@ private fun AppsScreen() {
     selected?.let { app ->
         val label = pm.getApplicationLabel(app).toString()
         val launchable = pm.getLaunchIntentForPackage(app.packageName) != null
+        val appInfo = runCatching { pm.getPackageInfo(app.packageName, 0) }.getOrNull()
+        val systemApp = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0
         AlertDialog(
             onDismissRequest = { selected = null },
             title = { Text(label) },
@@ -343,6 +348,15 @@ private fun AppsScreen() {
                     Text(app.packageName, style = MaterialTheme.typography.bodySmall)
                     Text(if ((app.flags and ApplicationInfo.FLAG_SYSTEM) != 0) "Aplicativo do sistema" else "Aplicativo instalado pelo usuário")
                     Text(if (launchable) "Pode ser iniciado pelo MAX." else "Não possui Activity de inicialização pública.")
+                    Text("Versão: ${appInfo?.versionName ?: "desconhecida"}", style = MaterialTheme.typography.bodySmall)
+                    Text("UID: ${app.uid}", style = MaterialTheme.typography.bodySmall)
+                    if (actionStatus.isNotBlank()) Text(actionStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    TextButton(onClick = { stopTarget = app.packageName }) { Text("Forçar parada (Shizuku)") }
+                    if (!systemApp) TextButton(onClick = {
+                        selected = null
+                        runCatching { context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}"))) }
+                            .onFailure { actionStatus = "Não foi possível abrir a desinstalação: ${it.message}" }
+                    }) { Text("Desinstalar…", color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
@@ -362,6 +376,22 @@ private fun AppsScreen() {
             }
         )
     }
+
+    stopTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { stopTarget = null },
+            title = { Text("Forçar parada?") },
+            text = { Text("Solicitar ao Android o encerramento de " + target + ". Tarefas em andamento podem ser interrompidas.") },
+            confirmButton = { TextButton(onClick = {
+                stopTarget = null
+                scope.launch {
+                    actionStatus = withContext(Dispatchers.IO) { MaxShizukuService.forceStopPackage(target) }
+                }
+            }) { Text("Confirmar") } },
+            dismissButton = { TextButton(onClick = { stopTarget = null }) { Text("Cancelar") } }
+        )
+    }
+
 }
 
 @Composable
