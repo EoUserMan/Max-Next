@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.buildAnnotatedString
@@ -205,6 +206,14 @@ private fun SupabaseStatusCard() {
     var status by remember { mutableStateOf("Verificando conexão...") }
     var checking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var authEmail by remember { mutableStateOf("") }
+    var authPassword by remember { mutableStateOf("") }
+    var otpCode by remember { mutableStateOf("") }
+    var authStatus by remember { mutableStateOf("Entre ou crie uma conta com confirmação por e-mail.") }
+    var authBusy by remember { mutableStateOf(false) }
+    var pendingVerification by remember { mutableStateOf(false) }
+    var sessionEmail by remember { mutableStateOf<String?>(null) }
+    var accessToken by remember { mutableStateOf<String?>(null) }
 
     val checkConnection: () -> Unit = {
         scope.launch {
@@ -232,6 +241,60 @@ private fun SupabaseStatusCard() {
             }
             Text(status, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("Conexão HTTPS usando chave pública do aplicativo. Nenhuma chave administrativa é incluída no APK.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Divider()
+            Text("CONTA SHIZUKU-MAX", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            if (sessionEmail != null) {
+                Text("Sessão autenticada: $sessionEmail", fontWeight = FontWeight.SemiBold)
+                Text("O token fica somente na memória desta sessão do aplicativo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { accessToken = null; sessionEmail = null; authStatus = "Sessão encerrada." }, modifier = Modifier.fillMaxWidth()) { Text("Sair da conta") }
+            } else {
+                OutlinedTextField(authEmail, { authEmail = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("E-mail") }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email))
+                OutlinedTextField(authPassword, { authPassword = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Senha (mínimo 8 caracteres)") }, visualTransformation = PasswordVisualTransformation())
+                if (pendingVerification) {
+                    OutlinedTextField(otpCode, { otpCode = it.filter(Char::isDigit).take(6) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Código enviado por e-mail") }, placeholder = { Text("000000") })
+                    Button(onClick = {
+                        authBusy = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) { SupabaseAuth.verifySignupOtp(authEmail, otpCode) }
+                            authStatus = result.message
+                            if (result.success) {
+                                accessToken = result.accessToken
+                                sessionEmail = authEmail.trim()
+                                pendingVerification = false
+                                otpCode = ""
+                            }
+                            authBusy = false
+                        }
+                    }, enabled = !authBusy && otpCode.length == 6 && authEmail.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                        Text(if (authBusy) "Verificando..." else "Confirmar código")
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            authBusy = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { SupabaseAuth.signIn(authEmail, authPassword) }
+                                authStatus = result.message
+                                if (result.success && result.accessToken != null) {
+                                    accessToken = result.accessToken
+                                    sessionEmail = authEmail.trim()
+                                }
+                                authBusy = false
+                            }
+                        }, enabled = !authBusy && authEmail.isNotBlank() && authPassword.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Entrar") }
+                        OutlinedButton(onClick = {
+                            authBusy = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { SupabaseAuth.signUp(authEmail, authPassword) }
+                                authStatus = result.message
+                                pendingVerification = result.success
+                                authBusy = false
+                            }
+                        }, enabled = !authBusy && authEmail.isNotBlank() && authPassword.length >= 8, modifier = Modifier.weight(1f)) { Text("Criar conta") }
+                    }
+                }
+            }
+            Text(authStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick = checkConnection, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Refresh, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
