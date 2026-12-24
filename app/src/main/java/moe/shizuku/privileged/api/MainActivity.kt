@@ -836,7 +836,8 @@ private fun MaxExplorerScreen(onEditText: (String) -> Unit = {}) {
     var createFolder by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(false) }
-    var sortBySize by remember { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf("Nome") }
+    var sortExpanded by remember { mutableStateOf(false) }
     var fileInfo by remember { mutableStateOf<String?>(null) }
     var confirmBatchDelete by remember { mutableStateOf(false) }
     var batchDestination by remember { mutableStateOf("") }
@@ -895,6 +896,17 @@ private fun MaxExplorerScreen(onEditText: (String) -> Unit = {}) {
             load(path)
         }
     }
+    fun sortEntries(mode: String) {
+        sortMode = mode
+        val folderFirst = compareBy<String> { if (it.startsWith("DIR\t")) 0 else 1 }
+        entries = when (mode) {
+            "Tamanho" -> entries.sortedWith(folderFirst.thenByDescending { it.split('\t', limit = 4).getOrNull(1)?.toLongOrNull() ?: 0L })
+            "Tipo" -> entries.sortedWith(folderFirst.thenBy { it.split('\t', limit = 4).getOrNull(3)?.substringAfterLast('.', "").lowercase().orEmpty() }.thenBy { it.substringAfterLast('\t').lowercase() })
+            "Data" -> entries.sortedWith(folderFirst.thenByDescending { it.split('\t', limit = 4).getOrNull(2)?.toLongOrNull() ?: 0L })
+            else -> entries.sortedWith(folderFirst.thenBy { it.substringAfterLast('\t').lowercase() })
+        }
+    }
+
     LaunchedEffect(Unit) { if (MaxShizukuService.isConnected()) load(path) }
 
     Column(Modifier.fillMaxSize().padding(top = 18.dp)) {
@@ -948,7 +960,14 @@ private fun MaxExplorerScreen(onEditText: (String) -> Unit = {}) {
             IconButton(onClick = { if (historyIndex < pathHistory.lastIndex) load(pathHistory[historyIndex + 1], recordHistory = false, targetHistoryIndex = historyIndex + 1) }, enabled = !loading && historyIndex < pathHistory.lastIndex) { Icon(Icons.Default.ArrowForward, "Avançar no histórico") }
             OutlinedButton(onClick = { val parent = java.io.File(path).parent; if (parent != null && parent.startsWith("/storage/emulated/0")) load(parent) }, enabled = !loading && path != "/storage/emulated/0") { Icon(Icons.Default.ArrowUpward, "Voltar") }
             OutlinedButton(onClick = { createFolder = true }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.CreateNewFolder, "Nova pasta") }
-            OutlinedButton(onClick = { sortBySize = !sortBySize; entries = entries.sortedWith(if (sortBySize) compareByDescending<String> { it.split('\t').getOrNull(1)?.toLongOrNull() ?: 0L } else compareBy<String> { it.substringAfterLast('\t').lowercase() }) }, enabled = entries.isNotEmpty()) { Icon(Icons.Default.Sort, "Ordenar") }
+            Box {
+                OutlinedButton(onClick = { sortExpanded = true }, enabled = entries.isNotEmpty()) { Icon(Icons.Default.Sort, "Ordenar"); Text(sortMode) }
+                DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
+                    listOf("Nome", "Tamanho", "Tipo", "Data").forEach { mode ->
+                        DropdownMenuItem(text = { Text(mode) }, onClick = { sortExpanded = false; sortEntries(mode) })
+                    }
+                }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(status, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -999,10 +1018,10 @@ private fun MaxExplorerScreen(onEditText: (String) -> Unit = {}) {
         HorizontalDivider()
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 6.dp)) {
             items(entries, key = { it }) { entry ->
-                val parts = entry.split('\t', limit = 3)
+                val parts = entry.split('\t', limit = 4)
                 val isDirectory = parts.getOrNull(0) == "DIR"
                 val size = parts.getOrNull(1).orEmpty()
-                val rawName = parts.getOrNull(2) ?: entry
+                val rawName = parts.getOrNull(3) ?: parts.getOrNull(2) ?: entry
                 val fullPath = if (searchMode) rawName else "${path.trimEnd('/')}/$rawName"
                 val name = rawName.substringAfterLast("/")
                 ListItem(
