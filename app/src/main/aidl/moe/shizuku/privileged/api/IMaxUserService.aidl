@@ -18,4 +18,6 @@ interface IMaxUserService {
     String[] listTrash();
     String restoreTrash(String trashId);
     String permanentlyDeleteTrash(String trashId);
+    String createVersionedBackup(String source, String backupDirectory);
+    String[] listBackupVersions(String backupDirectory);
 }
