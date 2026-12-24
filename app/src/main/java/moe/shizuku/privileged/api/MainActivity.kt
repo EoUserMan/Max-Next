@@ -901,7 +901,7 @@ private fun MaxExplorerScreen(onEditText: (String) -> Unit = {}) {
         val folderFirst = compareBy<String> { if (it.startsWith("DIR\t")) 0 else 1 }
         entries = when (mode) {
             "Tamanho" -> entries.sortedWith(folderFirst.thenByDescending { it.split('\t', limit = 4).getOrNull(1)?.toLongOrNull() ?: 0L })
-            "Tipo" -> entries.sortedWith(folderFirst.thenBy { it.split('\t', limit = 4).getOrNull(3)?.substringAfterLast('.', "").lowercase().orEmpty() }.thenBy { it.substringAfterLast('\t').lowercase() })
+            "Tipo" -> entries.sortedWith(folderFirst.thenBy { it.split('\t', limit = 4).getOrNull(3)?.substringAfterLast('.', "")?.lowercase().orEmpty() }.thenBy { it.substringAfterLast('\t').lowercase() })
             "Data" -> entries.sortedWith(folderFirst.thenByDescending { it.split('\t', limit = 4).getOrNull(2)?.toLongOrNull() ?: 0L })
             else -> entries.sortedWith(folderFirst.thenBy { it.substringAfterLast('\t').lowercase() })
         }
