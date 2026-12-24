@@ -492,7 +492,12 @@ private fun FileManagerScreen(rootUri: Uri?, onChooseFolder: () -> Unit) {
                     Text(if (item.isDirectory) "Pasta" else (item.type ?: "Arquivo"))
                     Text("URI: " + item.uri.toString(), style = MaterialTheme.typography.bodySmall)
                     if (item.isFile) Text("Tamanho: " + item.length() + " bytes", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { propertiesText = "Nome: ${item.name}\nTipo: ${if (item.isDirectory) "Pasta" else item.type}\nTamanho: ${item.length()} bytes\nURI: ${item.uri}"; showProperties = true; selectedItem = null }) { Text("Propriedades") }
+                    val itemType = if (item.isDirectory) "Pasta" else (item.type ?: "Arquivo")
+                    TextButton(onClick = {
+                        propertiesText = "Nome: ${item.name}\nTipo: $itemType\nTamanho: ${item.length()} bytes\nURI: ${item.uri}"
+                        showProperties = true
+                        selectedItem = null
+                    }) { Text("Propriedades") }
                     TextButton(onClick = { showRename = true }) { Text("Renomear") }
                     TextButton(onClick = {
                         val share = Intent(Intent.ACTION_SEND).apply {
