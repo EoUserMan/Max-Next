@@ -570,7 +570,7 @@ private fun ToolsScreen() {
                         OutlinedButton(onClick = {
                             val share = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Relatório ${page.label} • Shizuku-Max")
+                                putExtra(Intent.EXTRA_SUBJECT, "Relatório MAX • Shizuku-Max")
                                 putExtra(Intent.EXTRA_TEXT, output)
                             }
                             context.startActivity(Intent.createChooser(share, "Compartilhar relatório"))
