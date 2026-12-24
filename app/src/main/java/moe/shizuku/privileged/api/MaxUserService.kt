@@ -32,6 +32,7 @@ class MaxUserService : IMaxUserService.Stub {
             "display-size" -> arrayOf("wm", "size")
             "display-density" -> arrayOf("wm", "density")
             "memory" -> arrayOf("cat", "/proc/meminfo")
+            "processes" -> arrayOf("ps", "-A")
             else -> return "Comando não permitido."
         }
 
