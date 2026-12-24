@@ -68,12 +68,15 @@ private enum class MaxPage(val label: String) {
 @Composable
 private fun ShizukuMaxApp() {
     val context = LocalContext.current
-    val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicDarkColorScheme(context)
-    else darkColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF78B7FF),
-        secondary = androidx.compose.ui.graphics.Color(0xFF9CCBFF),
-        background = androidx.compose.ui.graphics.Color(0xFF0B0E13),
-        surface = androidx.compose.ui.graphics.Color(0xFF141922)
+    val colors = darkColorScheme(
+        primary = Color(0xFFE9C9FF),
+        onPrimary = Color(0xFF24152D),
+        secondary = Color(0xFFD7B9EF),
+        background = Color(0xFF121116),
+        surface = Color(0xFF39363E),
+        surfaceVariant = Color(0xFF49454F),
+        onSurface = Color(0xFFF4EFF7),
+        onSurfaceVariant = Color(0xFFD0C8D5)
     )
     var page by remember { mutableStateOf(MaxPage.HOME) }
     var treeUri by remember { mutableStateOf<Uri?>(null) }
@@ -97,7 +100,7 @@ private fun ShizukuMaxApp() {
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 NavigationBar {
-                    listOf(MaxPage.HOME, MaxPage.APPS, MaxPage.EXPLORER, MaxPage.SHELL, MaxPage.FILES, MaxPage.TOOLS).forEach { item ->
+                    listOf(MaxPage.HOME, MaxPage.APPS, MaxPage.EXPLORER, MaxPage.SHELL, MaxPage.TOOLS).forEach { item ->
                         NavigationBarItem(
                             selected = page == item,
                             onClick = { page = item },
@@ -175,10 +178,10 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("SHIZUKU-MAX", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
-            Text("Central avançada do Android", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Shizuku-Max", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("Gerenciador avançado do Android", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        item { SupabaseStatusCard() }
+        
         item { ShizukuStatusCard() }
         item { Text("MÓDULOS MAX", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
         item {
