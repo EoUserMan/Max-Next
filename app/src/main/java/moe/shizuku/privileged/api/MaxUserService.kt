@@ -109,6 +109,83 @@ class MaxUserService : IMaxUserService.Stub {
         }
     }
 
+
+    override fun createDirectory(path: String): String {
+        val target = safeSharedFile(path) ?: return "ERRO: caminho não permitido."
+        return if (target.exists()) "ERRO: já existe." else if (target.mkdirs()) "Pasta criada." else "ERRO: não foi possível criar a pasta."
+    }
+
+    override fun deletePath(path: String): String {
+        val target = safeSharedFile(path) ?: return "ERRO: caminho não permitido."
+        val root = File("/storage/emulated/0").canonicalFile
+        if (target == root) return "ERRO: a raiz do armazenamento não pode ser excluída."
+        if (!target.exists()) return "ERRO: item não encontrado."
+        return if (deleteTree(target, 0)) "Item excluído." else "ERRO: falha ao excluir item."
+    }
+
+    override fun renamePath(path: String, newName: String): String {
+        val target = safeSharedFile(path) ?: return "ERRO: caminho não permitido."
+        val cleanName = newName.trim()
+        if (cleanName.isBlank() || cleanName == "." || cleanName == ".." || cleanName.contains("/") || cleanName.contains("\\")) return "ERRO: nome inválido."
+        val parent = target.parentFile ?: return "ERRO: pasta pai inválida."
+        val destination = File(parent, cleanName)
+        if (destination.exists()) return "ERRO: já existe um item com esse nome."
+        return if (target.renameTo(destination)) "Item renomeado." else "ERRO: não foi possível renomear."
+    }
+
+    override fun copyPath(source: String, destination: String): String {
+        val from = safeSharedFile(source) ?: return "ERRO: origem não permitida."
+        val to = safeSharedFile(destination) ?: return "ERRO: destino não permitido."
+        if (!from.exists()) return "ERRO: origem não encontrada."
+        if (to.exists()) return "ERRO: destino já existe."
+        return try {
+            copyTree(from, to, intArrayOf(0), 0)
+            "Cópia concluída."
+        } catch (e: Exception) {
+            deleteTree(to, 0)
+            "ERRO na cópia: ${e.message ?: "falha de leitura/escrita"}"
+        }
+    }
+
+    override fun movePath(source: String, destination: String): String {
+        val from = safeSharedFile(source) ?: return "ERRO: origem não permitida."
+        val to = safeSharedFile(destination) ?: return "ERRO: destino não permitido."
+        if (!from.exists()) return "ERRO: origem não encontrada."
+        if (to.exists()) return "ERRO: destino já existe."
+        if (from == File("/storage/emulated/0").canonicalFile) return "ERRO: operação bloqueada na raiz."
+        return if (from.renameTo(to)) "Movido com sucesso." else {
+            val result = copyPath(source, destination)
+            if (result.startsWith("ERRO")) result else if (deleteTree(from, 0)) "Movido com sucesso." else "Cópia concluída, mas não foi possível remover a origem."
+        }
+    }
+
+    private fun safeSharedFile(path: String): File? = try {
+        val root = File("/storage/emulated/0").canonicalFile
+        val candidate = File(path).canonicalFile
+        if (candidate.path == root.path || candidate.path.startsWith(root.path + File.separator)) candidate else null
+    } catch (_: Exception) { null }
+
+    private fun deleteTree(file: File, depth: Int): Boolean {
+        if (depth > 32) return false
+        if (file.isDirectory) {
+            val children = file.listFiles() ?: return false
+            for (child in children) if (!deleteTree(child, depth + 1)) return false
+        }
+        return file.delete()
+    }
+
+    private fun copyTree(source: File, destination: File, count: IntArray, depth: Int) {
+        if (depth > 32 || ++count[0] > 10000) throw IllegalStateException("limite de cópia excedido")
+        if (source.isDirectory) {
+            if (!destination.mkdirs()) throw IllegalStateException("não foi possível criar pasta")
+            val children = source.listFiles() ?: throw IllegalStateException("sem acesso à pasta")
+            for (child in children) copyTree(child, File(destination, child.name), count, depth + 1)
+        } else {
+            if (source.length() > 512L * 1024L * 1024L) throw IllegalStateException("arquivo acima do limite de 512 MB")
+            source.inputStream().use { input -> destination.outputStream().use { output -> input.copyTo(output) } }
+        }
+    }
+
     private fun isSharedStoragePath(path: String): Boolean {
         return try {
             val root = File("/storage/emulated/0").canonicalFile
