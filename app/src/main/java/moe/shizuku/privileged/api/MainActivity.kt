@@ -132,7 +132,7 @@ private fun ShizukuMaxApp() {
                         onOpenControl = { page = MaxPage.CONTROL }, onOpenAutomation = { page = MaxPage.AUTOMATION },
                         onOpenDeveloper = { page = MaxPage.DEVELOPER }, onOpenPermissions = { page = MaxPage.PERMISSIONS },
                         onOpenActivity = { page = MaxPage.ACTIVITY }, onOpenProcesses = { page = MaxPage.PROCESSES },
-                        onOpenBackup = { page = MaxPage.BACKUP }, onOpenWireless = { page = MaxPage.WIRELESS }, onOpenTextEditor = { page = MaxPage.TEXT_EDITOR }, onOpenMedia = { page = MaxPage.MEDIA }
+                        onOpenBackup = { page = MaxPage.BACKUP }, onOpenWireless = { page = MaxPage.WIRELESS }, onOpenTextEditor = { editUri = null; editPath = null; editName = ""; page = MaxPage.TEXT_EDITOR }, onOpenMedia = { page = MaxPage.MEDIA }
                     )
                     MaxPage.APPS -> AppsScreen()
                     MaxPage.EXPLORER -> MaxExplorerScreen(onEditText = { target ->
@@ -145,7 +145,7 @@ private fun ShizukuMaxApp() {
                     MaxPage.FILES -> FileManagerScreen(
                         rootUri = treeUri,
                         onChooseFolder = { folderPicker.launch(treeUri) },
-                        onEditFile = { uri, name -> editUri = uri; editName = name; page = MaxPage.TEXT_EDITOR }
+                        onEditFile = { uri, name -> editUri = uri; editPath = null; editName = name; page = MaxPage.TEXT_EDITOR }
                     )
                     MaxPage.TOOLS -> ToolsScreen()
                     MaxPage.TEXT_EDITOR -> MaxTextEditorScreen(initialUri = editUri, initialName = editName, initialPath = editPath)
@@ -630,7 +630,7 @@ private fun FileManagerScreen(rootUri: Uri?, onChooseFolder: () -> Unit, onEditF
         AlertDialog(
             onDismissRequest = { confirmBatchDelete = false },
             title = { Text("Excluir itens selecionados?") },
-            text = { Text("Serão removidos \${selectedUris.size} itens.") },
+            text = { Text("Serão removidos ${selectedUris.size} itens.") },
             confirmButton = { TextButton(onClick = {
                 val targets = files.filter { it.uri in selectedUris }
                 val count = targets.count { runCatching { it.delete() }.getOrDefault(false) }
@@ -1608,7 +1608,7 @@ private fun MaxTextEditorScreen(initialUri: Uri? = null, initialName: String = "
                 findText = ""
                 replaceText = ""
             }
-        }.onFailure { status = "Falha ao abrir: \${it.message}" }
+        }.onFailure { status = "Falha ao abrir: ${it.message}" }
         busy = false
     }
 
