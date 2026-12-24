@@ -589,6 +589,9 @@ private fun ToolsScreen() {
 private fun MaxExplorerScreen() {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("max_explorer", 0) }
+    var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
+    var showFavorites by remember { mutableStateOf(false) }
     var path by remember { mutableStateOf("/storage/emulated/0") }
     var tabs by remember { mutableStateOf(listOf("/storage/emulated/0")) }
     var activeTab by remember { mutableStateOf(0) }
@@ -661,6 +664,13 @@ private fun MaxExplorerScreen() {
                 Text("Gerenciamento de arquivos pelo Shizuku", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { scope.launch { trashItems = withContext(Dispatchers.IO) { MaxShizukuService.listTrash() }; showTrash = true } }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.DeleteSweep, "Lixeira") }
+            IconButton(onClick = {
+                val updated = favorites.toMutableSet()
+                if (updated.contains(path)) updated.remove(path) else updated.add(path)
+                favorites = updated
+                prefs.edit().putStringSet("favorites", updated).apply()
+            }) { Icon(if (favorites.contains(path)) Icons.Default.Star else Icons.Default.StarBorder, "Favoritar pasta") }
+            IconButton(onClick = { showFavorites = true }) { Icon(Icons.Default.Bookmarks, "Favoritos") }
             IconButton(onClick = { load(path) }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.Refresh, "Atualizar") }
         }
         OutlinedTextField(path, { path = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Caminho") })
@@ -767,6 +777,28 @@ private fun MaxExplorerScreen() {
                 }
             },
             confirmButton = { TextButton(onClick = { showTrash = false }) { Text("Fechar") } }
+        )
+    }
+    if (showFavorites) {
+        AlertDialog(
+            onDismissRequest = { showFavorites = false },
+            title = { Text("Pastas favoritas") },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                    if (favorites.isEmpty()) item { Text("Nenhuma pasta favorita salva.") }
+                    items(favorites.toList().sorted(), key = { it }) { savedPath ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { showFavorites = false; load(savedPath) }, modifier = Modifier.weight(1f)) { Text(savedPath, maxLines = 2) }
+                            IconButton(onClick = {
+                                val updated = favorites.toMutableSet().apply { remove(savedPath) }
+                                favorites = updated
+                                prefs.edit().putStringSet("favorites", updated).apply()
+                            }) { Icon(Icons.Default.StarBorder, "Remover favorito") }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showFavorites = false }) { Text("Fechar") } }
         )
     }
     if (confirmBatchDelete) {
