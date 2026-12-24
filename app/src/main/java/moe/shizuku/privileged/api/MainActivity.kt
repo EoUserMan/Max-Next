@@ -110,7 +110,6 @@ private fun ShizukuMaxApp() {
                         NavigationBar(
                             containerColor = Color.Transparent,
                             tonalElevation = 0.dp,
-                            windowInsets = WindowInsets(0)
                         ) {
                             listOf(MaxPage.HOME, MaxPage.APPS, MaxPage.EXPLORER, MaxPage.SHELL, MaxPage.TOOLS).forEach { item ->
                                 NavigationBarItem(
