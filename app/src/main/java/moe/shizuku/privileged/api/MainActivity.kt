@@ -1389,7 +1389,7 @@ private val MaxCodeVisualTransformation = VisualTransformation { text ->
         append(text)
         val source = text.text
         val patterns = listOf(
-            Regex(""([^"\\\\]|\\\\.)*"|'([^'\\\\]|\\\\.)*'") to Color(0xFF9CCC65),
+            Regex("\"([^\"\\\\]|\\\\.)*\"|'([^'\\\\]|\\\\.)*'") to Color(0xFF9CCC65),
             Regex("//[^\\n]*|/\\*[\\s\\S]*?\\*/|#[^\\n]*") to Color(0xFF80CBC4),
             Regex("\\b(fun|class|object|val|var|if|else|when|for|while|return|package|import|public|private|protected|static|void|int|long|boolean|const|let|function|async|await|new|this|try|catch|throw|true|false|null|SELECT|FROM|WHERE|CREATE|TABLE)\\b") to Color(0xFF82AAFF),
             Regex("\\b[0-9]+(\\.[0-9]+)?\\b") to Color(0xFFF78C6C)
