@@ -1,6 +1,12 @@
 package moe.shizuku.privileged.api;
 
 interface IMaxUserService {
+    boolean requestAccess(String packageName, int requestedUid);
+    boolean isAccessGranted(int requestedUid);
+    boolean grantAccess(int requestedUid);
+    boolean revokeAccess(int requestedUid);
+    String[] getAccessRequests();
+    String[] getGrantedApps();
     String getRuntimeInfo();
     String runDiagnostic(String commandId);
     String[] listDirectory(String path);
