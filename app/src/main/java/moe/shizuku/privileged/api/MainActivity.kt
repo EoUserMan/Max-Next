@@ -172,41 +172,107 @@ private fun HomeScreen(
     onOpenPermissions: () -> Unit = {}, onOpenActivity: () -> Unit = {}, onOpenProcesses: () -> Unit = {},
     onOpenBackup: () -> Unit = {}, onOpenWireless: () -> Unit = {}, onOpenTextEditor: () -> Unit = {}, onOpenMedia: () -> Unit = {}
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 22.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 18.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            Text("Shizuku-Max", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text("Gerenciador avançado do Android", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(54.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("M", color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Max-Next", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    Text("Seu serviço Android independente", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onOpenWirelessSettings) { Icon(Icons.Default.Settings, "Configurações") }
+            }
         }
-        
         item { ShizukuStatusCard() }
-        item { Text("MÓDULOS MAX", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
         item {
-            ModuleCard("MAX Control", "Monitor de bateria, memória e armazenamento", Icons.Default.Tune, onOpenControl)
-            ModuleCard("MAX Shell", "Terminal de consultas pelo serviço Shizuku", Icons.Default.Terminal, onOpenShell)
-            ModuleCard("MAX Explorer", "Explorador de armazenamento com acesso Shizuku", Icons.Default.FolderOpen, onOpenExplorer)
-            ModuleCard("MAX Automation", "Rotinas de diagnóstico em sequência", Icons.Default.AccountTree, onOpenAutomation)
-            ModuleCard("MAX Developer", "Ferramentas técnicas e diagnóstico", Icons.Default.Code, onOpenDeveloper)
-            ModuleCard("MAX Permissions", "Gerenciamento pelas configurações oficiais do Android", Icons.Default.Security, onOpenPermissions)
-            ModuleCard("MAX Activity", "Abrir aplicativos e consultar informações", Icons.Default.Launch, onOpenActivity)
-            ModuleCard("MAX Processes", "Consultar processos do sistema", Icons.Default.Memory, onOpenProcesses)
-            ModuleCard("MAX Backup", "Ferramentas de cópia de arquivos acessíveis", Icons.Default.Backup, onOpenBackup)
-            ModuleCard("MAX Wireless", "Configuração da depuração sem fio", Icons.Default.Wifi, onOpenWireless)
-            ModuleCard("MAX APPS", "Aplicativos instalados, sistema e detalhes", Icons.Default.Apps, onOpenApps)
-            ModuleCard("MAX File Manager", "Navegar e gerenciar arquivos escolhidos", Icons.Default.Folder, onOpenFiles)
-            ModuleCard("MAX Text Editor", "Abrir, editar e salvar arquivos de texto", Icons.Default.Edit, onOpenTextEditor)
-            ModuleCard("MAX Media", "Visualizar imagens e reproduzir vídeo e áudio", Icons.Default.PlayCircle, onOpenMedia)
+            Card(shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("ACESSO RÁPIDO", style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        QuickAction("Desenvolvedor", Icons.Default.Code, onOpenWirelessSettings, Modifier.weight(1f))
+                        QuickAction("Depuração USB", Icons.Default.Usb, onOpenWirelessSettings, Modifier.weight(1f))
+                        QuickAction("Depuração Wi-Fi", Icons.Default.Wifi, onOpenWireless, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(22.dp)) {
+                Column {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Smartphone, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Informações do dispositivo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    HorizontalDivider()
+                    DeviceInfoRow("Versão do MAX", "0.3.0-next")
+                    HorizontalDivider()
+                    DeviceInfoRow("Versão do Android", "${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+                    HorizontalDivider()
+                    DeviceInfoRow("Modelo do dispositivo", "${Build.MANUFACTURER} ${Build.MODEL}")
+                }
+            }
+        }
+        item {
+            Text("MÓDULOS MAX", style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Column {
+                ModuleCard("MAX Control", "Monitor de bateria, memória e armazenamento", Icons.Default.Tune, onOpenControl)
+                ModuleCard("MAX APPS", "Aplicativos instalados e detalhes", Icons.Default.Apps, onOpenApps)
+                ModuleCard("MAX Explorer", "Explorador de arquivos", Icons.Default.FolderOpen, onOpenExplorer)
+                ModuleCard("MAX Shell", "Terminal de comandos permitido", Icons.Default.Terminal, onOpenShell)
+                ModuleCard("MAX Automation", "Rotinas de diagnóstico", Icons.Default.AccountTree, onOpenAutomation)
+                ModuleCard("MAX Developer", "Ferramentas técnicas", Icons.Default.Code, onOpenDeveloper)
+                ModuleCard("MAX Permissions", "Gerenciamento de permissões", Icons.Default.Security, onOpenPermissions)
+                ModuleCard("MAX Activity", "Atividades e aplicativos", Icons.Default.Launch, onOpenActivity)
+                ModuleCard("MAX Processes", "Consulta de processos", Icons.Default.Memory, onOpenProcesses)
+                ModuleCard("MAX Backup", "Cópias de arquivos acessíveis", Icons.Default.Backup, onOpenBackup)
+                ModuleCard("MAX Wireless", "Configuração da depuração sem fio", Icons.Default.Wifi, onOpenWireless)
+                ModuleCard("MAX File Manager", "Arquivos e pastas escolhidos", Icons.Default.Folder, onOpenFiles)
+                ModuleCard("MAX Text Editor", "Editor de texto", Icons.Default.Edit, onOpenTextEditor)
+                ModuleCard("MAX Media", "Imagens, vídeos e áudio", Icons.Default.PlayCircle, onOpenMedia)
+            }
         }
         item {
             OutlinedButton(onClick = onOpenTools, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Build, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Abrir central de ferramentas")
+                Icon(Icons.Default.Build, null); Spacer(Modifier.width(8.dp)); Text("Central de ferramentas")
             }
         }
+    }
+}
+
+@Composable
+private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(onClick = onClick, modifier = modifier.heightIn(min = 86.dp),
+        shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primary) {
+        Column(Modifier.padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimary)
+            Spacer(Modifier.height(6.dp))
+            Text(label, color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun DeviceInfoRow(label: String, value: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
