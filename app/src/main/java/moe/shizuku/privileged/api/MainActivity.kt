@@ -759,6 +759,8 @@ private fun MaxModuleScreen(page: MaxPage) {
     var output by remember { mutableStateOf("Conecte o serviço MAX na aba Ferramentas.") }
     var busy by remember { mutableStateOf(false) }
     var packageName by remember { mutableStateOf("") }
+    var backupSource by remember { mutableStateOf("") }
+    var backupDestination by remember { mutableStateOf("") }
     val actions = when (page) {
         MaxPage.CONTROL -> listOf("identity" to "Identidade", "android" to "Android", "model" to "Modelo", "storage" to "Armazenamento", "battery" to "Bateria", "memory" to "Memória RAM", "display-size" to "Resolução", "display-density" to "Densidade")
         MaxPage.AUTOMATION -> listOf("identity" to "Verificar serviço", "battery" to "Verificar bateria", "storage" to "Verificar armazenamento", "memory" to "Verificar memória", "packages" to "Listar aplicativos")
@@ -797,8 +799,28 @@ private fun MaxModuleScreen(page: MaxPage) {
                 item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${packageName.trim()}"))) }, enabled = packageName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Abrir detalhes do aplicativo") } }
             }
             MaxPage.BACKUP -> {
-                item { OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)) }, modifier = Modifier.fillMaxWidth()) { Text("Selecionar pasta para cópia") } }
-                item { Text("Dados privados de outros apps e pastas protegidas não podem ser copiados livremente sem os privilégios apropriados.", style = MaterialTheme.typography.bodySmall) }
+                item { OutlinedTextField(backupSource, { backupSource = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Caminho de origem") }, placeholder = { Text("/storage/emulated/0/Download/arquivo") }) }
+                item { OutlinedTextField(backupDestination, { backupDestination = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Caminho completo do backup") }, placeholder = { Text("/storage/emulated/0/Backups/arquivo") }) }
+                item {
+                    Button(onClick = {
+                        if (!MaxShizukuService.isConnected()) { output = "Conecte o Shizuku-Max primeiro." }
+                        else scope.launch {
+                            busy = true
+                            output = withContext(Dispatchers.IO) { MaxShizukuService.copyPath(backupSource.trim(), backupDestination.trim()) }
+                            busy = false
+                        }
+                    }, enabled = !busy && backupSource.isNotBlank() && backupDestination.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Backup, null); Spacer(Modifier.width(8.dp)); Text(if (busy) "Copiando…" else "Criar backup")
+                    }
+                }
+                item {
+                    OutlinedButton(onClick = {
+                        if (backupSource.isNotBlank() && backupDestination.isNotBlank()) {
+                            val temp = backupSource; backupSource = backupDestination; backupDestination = temp
+                        }
+                    }, enabled = backupSource.isNotBlank() && backupDestination.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Inverter origem e destino para restaurar") }
+                }
+                item { Text("O backup copia arquivos e pastas acessíveis no armazenamento compartilhado. Dados privados de outros apps e diretórios bloqueados pelo Android não são incluídos.", style = MaterialTheme.typography.bodySmall) }
             }
             MaxPage.WIRELESS -> {
                 item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir opções do desenvolvedor") } }
