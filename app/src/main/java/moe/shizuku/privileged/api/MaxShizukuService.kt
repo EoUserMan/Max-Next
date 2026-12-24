@@ -89,6 +89,9 @@ object MaxShizukuService {
     fun listDirectory(path: String): List<String> = remote?.listDirectory(path)?.toList()
         ?: listOf("ERRO: serviço MAX ainda não conectado.")
 
+    fun executeShell(commandLine: String): String = remote?.executeShell(commandLine)
+        ?: "Serviço MAX ainda não conectado."
+
     @Synchronized
     fun unbind() {
         val currentArgs = args
