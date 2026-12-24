@@ -162,6 +162,46 @@ class MaxUserService : IMaxUserService.Stub {
     }
 
 
+
+    override fun readTextFile(path: String): String {
+        val file = safeSharedFile(path) ?: return "ERRO: caminho não permitido."
+        if (!file.exists() || !file.isFile) return "ERRO: arquivo não encontrado."
+        if (file.length() > 512L * 1024L) return "ERRO: arquivos do MAX Text Editor via Shizuku têm limite de 512 KB."
+        return try {
+            file.readText(Charsets.UTF_8)
+        } catch (e: Exception) {
+            "ERRO: não foi possível ler o arquivo: \${e.message}"
+        }
+    }
+
+    override fun writeTextFile(path: String, content: String): String {
+        val file = safeSharedFile(path) ?: return "ERRO: caminho não permitido."
+        if (!file.exists() || !file.isFile) return "ERRO: arquivo não encontrado."
+        if (content.toByteArray(Charsets.UTF_8).size > 512 * 1024) return "ERRO: limite de 512 KB excedido."
+        val parent = file.parentFile ?: return "ERRO: pasta do arquivo inválida."
+        val temp = File(parent, ".\${file.name}.max-tmp")
+        val backup = File(parent, ".\${file.name}.max-backup")
+        if (temp.exists() || backup.exists()) return "ERRO: operação anterior deixou arquivos temporários; verifique a pasta."
+        return try {
+            temp.writeText(content, Charsets.UTF_8)
+            if (!file.renameTo(backup)) {
+                temp.delete()
+                return "ERRO: Android não permitiu substituir o arquivo original."
+            }
+            if (!temp.renameTo(file)) {
+                backup.renameTo(file)
+                temp.delete()
+                return "ERRO: não foi possível concluir a gravação; original restaurado quando possível."
+            }
+            backup.delete()
+            "Arquivo salvo com segurança."
+        } catch (e: Exception) {
+            temp.delete()
+            if (backup.exists() && !file.exists()) backup.renameTo(file)
+            "ERRO ao salvar: \${e.message}"
+        }
+    }
+
     override fun getFileInfo(path: String): String {
         val file = safeSharedFile(path) ?: return "ERRO: caminho não permitido."
         if (!file.exists()) return "ERRO: item não encontrado."
