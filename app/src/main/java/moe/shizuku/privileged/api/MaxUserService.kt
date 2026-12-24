@@ -61,6 +61,63 @@ class MaxUserService : IMaxUserService.Stub {
         }
     }
 
+    override fun executeShell(commandLine: String): String {
+        val tokens = commandLine.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (tokens.isEmpty()) return "Digite um comando."
+        if (tokens.size > 4) return "Comando recusado: formato não permitido."
+
+        val executable = tokens[0]
+        val allowedProperties = setOf(
+            "ro.build.version.release", "ro.build.version.sdk", "ro.product.model",
+            "ro.product.manufacturer", "ro.build.version.security_patch"
+        )
+        val command = when (executable) {
+            "id", "whoami", "pwd", "date" -> if (tokens.size == 1) tokens.toTypedArray() else null
+            "getprop" -> if (tokens.size == 2 && tokens[1] in allowedProperties) tokens.toTypedArray() else null
+            "df" -> if (tokens.size == 2 && tokens[1] == "-h") tokens.toTypedArray()
+                else if (tokens.size == 3 && tokens[1] == "-h" && isSharedStoragePath(tokens[2])) tokens.toTypedArray() else null
+            "pm" -> if (tokens == listOf("pm", "list", "packages") || tokens == listOf("pm", "list", "packages", "-3")) tokens.toTypedArray() else null
+            "dumpsys" -> if (tokens == listOf("dumpsys", "battery")) tokens.toTypedArray() else null
+            "ls" -> if (tokens.size == 1 || (tokens.size == 2 && isSharedStoragePath(tokens[1]))) tokens.toTypedArray() else null
+            else -> null
+        } ?: return "Comando bloqueado. MAX Shell aceita apenas comandos de consulta previamente permitidos."
+
+        return try {
+            val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { reader ->
+                val result = StringBuilder()
+                val buffer = CharArray(2048)
+                var total = 0
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count <= 0 || total >= 30000) break
+                    val accepted = minOf(count, 30000 - total)
+                    result.append(buffer, 0, accepted)
+                    total += accepted
+                }
+                result.toString()
+            }
+            if (!process.waitFor(8, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                "Tempo limite excedido.\\n$output"
+            } else {
+                "exit=${process.exitValue()}\\n$output"
+            }
+        } catch (e: Exception) {
+            "Falha: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    private fun isSharedStoragePath(path: String): Boolean {
+        return try {
+            val root = File("/storage/emulated/0").canonicalFile
+            val target = File(path).canonicalFile
+            target.path == root.path || target.path.startsWith(root.path + File.separator)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     override fun listDirectory(path: String): Array<String> {
         return try {
             val target = File(path).canonicalFile
