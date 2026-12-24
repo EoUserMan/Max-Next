@@ -25,6 +25,8 @@ object MaxServer {
             val add = manager.getDeclaredMethod("addService", String::class.java, IBinder::class.java).apply { isAccessible = true }
             val binder = MaxUserService(appUid)
             add.invoke(null, SERVICE_NAME, binder)
+            val binderInternal = Class.forName("android.os.BinderInternal")
+            binderInternal.getDeclaredMethod("startThreadPool").apply { isAccessible = true }.invoke(null)
             runCatching { File(PID_FILE).writeText(Process.myPid().toString()) }
             Log.i(TAG, "Binder registered: $SERVICE_NAME serverUid=${Process.myUid()} appUid=$appUid pid=${Process.myPid()}")
             CountDownLatch(1).await()
