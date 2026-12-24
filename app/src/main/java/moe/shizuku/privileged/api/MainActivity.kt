@@ -1142,6 +1142,12 @@ private fun MaxExplorerScreen(onEditText: (String) -> Unit = {}) {
                     if (java.io.File(item).isFile && java.io.File(item).extension.lowercase() in editableExtensions) {
                         TextButton(onClick = { onEditText(item); selected = null; dialogMode = ""; dialogValue = "" }) { Text("Editar no MAX Text Editor") }
                     }
+                    val otherTabPath = tabs.firstOrNull { it != path }
+                    if (otherTabPath != null) {
+                        Text("Outra aba: $otherTabPath", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { operate("copy", otherTabPath.trimEnd('/') + "/" + java.io.File(item).name) }) { Text("Copiar para outra aba") }
+                        TextButton(onClick = { operate("move", otherTabPath.trimEnd('/') + "/" + java.io.File(item).name) }) { Text("Mover para outra aba") }
+                    }
                     TextButton(onClick = { scope.launch { fileInfo = withContext(Dispatchers.IO) { MaxShizukuService.getFileInfo(item) } } }) { Text("Ver propriedades") }
                     TextButton(onClick = { operate("zip", "${path.trimEnd('/')}/${java.io.File(item).name}.zip") }) { Text("Compactar em ZIP aqui") }
                     if (item.endsWith(".zip", true)) TextButton(onClick = { operate("unzip", path) }) { Text("Extrair ZIP nesta pasta") }
