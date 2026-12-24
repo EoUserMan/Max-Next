@@ -372,6 +372,14 @@ private fun FileManagerScreen(rootUri: Uri?, onChooseFolder: () -> Unit) {
     var createName by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var selectedItem by remember { mutableStateOf<DocumentFile?>(null) }
+    var renameName by remember { mutableStateOf("") }
+    var showRename by remember { mutableStateOf(false) }
+    var showProperties by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmBatchDelete by remember { mutableStateOf(false) }
+    val selectedUris = remember { mutableStateListOf<Uri>() }
 
     val files = remember(current, refresh) {
         runCatching { current?.listFiles()?.sortedWith(compareBy<DocumentFile>({ !it.isDirectory }, { it.name?.lowercase().orEmpty() })) ?: emptyList() }
@@ -387,6 +395,14 @@ private fun FileManagerScreen(rootUri: Uri?, onChooseFolder: () -> Unit) {
             OutlinedButton(onClick = { refresh++ }, enabled = current != null) { Icon(Icons.Default.Refresh, null) }
             OutlinedButton(onClick = { showCreate = true }, enabled = current?.canWrite() == true) { Icon(Icons.Default.CreateNewFolder, null) }
         }
+        OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Pesquisar nesta pasta") }, leadingIcon = { Icon(Icons.Default.Search, null) })
+        if (selectedUris.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${selectedUris.size} selecionados", modifier = Modifier.weight(1f))
+                TextButton(onClick = { confirmBatchDelete = true }) { Text("Excluir selecionados", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { selectedUris.clear() }) { Text("Cancelar") }
+            }
+        }
         if (rootUri == null) {
             Spacer(Modifier.height(20.dp))
             Text("Escolha uma pasta para começar a navegar. O Android mostrará somente os locais que a versão do sistema permite autorizar pelo seletor de arquivos.")
@@ -401,10 +417,12 @@ private fun FileManagerScreen(rootUri: Uri?, onChooseFolder: () -> Unit) {
                         )
                     }
                 }
-                items(files, key = { it.uri.toString() }) { file ->
+                items(files.filter { it.name.orEmpty().contains(query, true) }, key = { it.uri.toString() }) { file ->
                     ListItem(
                         modifier = Modifier.clickable {
-                            if (file.isDirectory) current = file else openDocument(context, file)
+                            if (selectedUris.isNotEmpty()) {
+                                if (file.uri in selectedUris) selectedUris.remove(file.uri) else selectedUris.add(file.uri)
+                            } else if (file.isDirectory) current = file else openDocument(context, file)
                         },
                         headlineContent = { Text(file.name ?: "(sem nome)", maxLines = 1) },
                         supportingContent = { Text(if (file.isDirectory) "Pasta" else file.type ?: "Arquivo") },
@@ -412,11 +430,13 @@ private fun FileManagerScreen(rootUri: Uri?, onChooseFolder: () -> Unit) {
                             Icon(if (file.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary)
                         },
                         trailingContent = {
-                            IconButton(onClick = {
-                                val deleted = runCatching { file.delete() }.getOrDefault(false)
-                                message = if (deleted) "Item excluído." else "Não foi possível excluir este item."
-                                refresh++
-                            }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Excluir") }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = file.uri in selectedUris, onCheckedChange = { checked ->
+                                    if (checked && file.uri !in selectedUris) selectedUris.add(file.uri)
+                                    if (!checked) selectedUris.remove(file.uri)
+                                })
+                                IconButton(onClick = { selectedItem = file; renameName = file.name.orEmpty() }) { Icon(Icons.Default.MoreVert, contentDescription = "Ações") }
+                            }
                         }
                     )
                     HorizontalDivider()
@@ -431,6 +451,80 @@ private fun FileManagerScreen(rootUri: Uri?, onChooseFolder: () -> Unit) {
         )
     }
 
+
+    selectedItem?.let { item ->
+        AlertDialog(
+            onDismissRequest = { selectedItem = null },
+            title = { Text(item.name ?: "Item") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (item.isDirectory) "Pasta" else (item.type ?: "Arquivo"))
+                    Text("URI: " + item.uri.toString(), style = MaterialTheme.typography.bodySmall)
+                    if (item.isFile) Text("Tamanho: " + item.length() + " bytes", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { showProperties = true; selectedItem = null }) { Text("Propriedades") }
+                    TextButton(onClick = { showRename = true }) { Text("Renomear") }
+                    TextButton(onClick = {
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = item.type ?: "*/*"
+                            putExtra(Intent.EXTRA_STREAM, item.uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(share, "Compartilhar arquivo"))
+                    }) { Text("Compartilhar") }
+                    TextButton(onClick = { confirmDelete = true }) { Text("Excluir", color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedItem = null }) { Text("Fechar") } }
+        )
+    }
+    if (showRename) {
+        AlertDialog(
+            onDismissRequest = { showRename = false; selectedItem = null },
+            title = { Text("Renomear item") },
+            text = { OutlinedTextField(renameName, { renameName = it }, singleLine = true, label = { Text("Novo nome") }) },
+            confirmButton = { TextButton(onClick = {
+                val success = runCatching { selectedItem?.renameTo(renameName.trim()) == true }.getOrDefault(false)
+                message = if (success) "Item renomeado." else "Não foi possível renomear."
+                showRename = false; selectedItem = null; refresh++
+            }, enabled = renameName.isNotBlank()) { Text("Salvar") } },
+            dismissButton = { TextButton(onClick = { showRename = false; selectedItem = null }) { Text("Cancelar") } }
+        )
+    }
+    if (showProperties) {
+        AlertDialog(
+            onDismissRequest = { showProperties = false },
+            title = { Text("Propriedades") },
+            text = { Text(selectedItem?.let { "Nome: \${it.name}\\nTipo: \${if (it.isDirectory) "Pasta" else it.type}\\nTamanho: \${it.length()} bytes\\nURI: \${it.uri}" } ?: "Item não disponível.") },
+            confirmButton = { TextButton(onClick = { showProperties = false }) { Text("Fechar") } }
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false; selectedItem = null },
+            title = { Text("Excluir item?") },
+            text = { Text("O Android removerá o item usando a autorização SAF concedida.") },
+            confirmButton = { TextButton(onClick = {
+                val success = runCatching { selectedItem?.delete() == true }.getOrDefault(false)
+                message = if (success) "Item excluído." else "Não foi possível excluir."
+                confirmDelete = false; selectedItem = null; refresh++
+            }) { Text("Excluir", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false; selectedItem = null }) { Text("Cancelar") } }
+        )
+    }
+    if (confirmBatchDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmBatchDelete = false },
+            title = { Text("Excluir itens selecionados?") },
+            text = { Text("Serão removidos \${selectedUris.size} itens.") },
+            confirmButton = { TextButton(onClick = {
+                val targets = files.filter { it.uri in selectedUris }
+                val count = targets.count { runCatching { it.delete() }.getOrDefault(false) }
+                message = "$count item(ns) removido(s)."
+                selectedUris.clear(); confirmBatchDelete = false; refresh++
+            }) { Text("Excluir", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmBatchDelete = false }) { Text("Cancelar") } }
+        )
+    }
     if (showCreate) {
         AlertDialog(
             onDismissRequest = { showCreate = false; createName = "" },
