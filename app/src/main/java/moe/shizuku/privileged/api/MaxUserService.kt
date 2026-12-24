@@ -270,6 +270,7 @@ class MaxUserService : IMaxUserService.Stub {
         val dest = safeSharedFile(destinationDirectory) ?: return "ERRO: destino não permitido."
         if (!archive.isFile || !archive.name.endsWith(".zip", true) || !dest.isDirectory) return "ERRO: selecione um ZIP e uma pasta de destino existente."
         var count = 0
+        var totalExpandedBytes = 0L
         return try {
             java.util.zip.ZipInputStream(archive.inputStream().buffered()).use { zip ->
                 while (true) {
@@ -282,7 +283,16 @@ class MaxUserService : IMaxUserService.Stub {
                     } else {
                         output.parentFile?.let { if (!it.exists() && !it.mkdirs()) throw IllegalStateException("não foi possível criar pasta") }
                         if (output.exists()) throw IllegalStateException("destino já contém: ${entry.name}")
-                        output.outputStream().buffered().use { out -> zip.copyTo(out) }
+                        output.outputStream().buffered().use { out ->
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val read = zip.read(buffer)
+                                if (read < 0) break
+                                totalExpandedBytes += read
+                                if (totalExpandedBytes > 1024L * 1024L * 1024L) throw IllegalStateException("limite de extração de 1 GB excedido")
+                                out.write(buffer, 0, read)
+                            }
+                        }
                     }
                     zip.closeEntry()
                 }
