@@ -138,6 +138,7 @@ class MaxUserService : IMaxUserService.Stub {
         val to = safeSharedFile(destination) ?: return "ERRO: destino não permitido."
         if (!from.exists()) return "ERRO: origem não encontrada."
         if (to.exists()) return "ERRO: destino já existe."
+        if (from.isDirectory && to.path.startsWith(from.path + File.separator)) return "ERRO: destino não pode ficar dentro da origem."
         return try {
             copyTree(from, to, intArrayOf(0), 0)
             "Cópia concluída."
