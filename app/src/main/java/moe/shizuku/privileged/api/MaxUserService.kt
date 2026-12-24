@@ -1,21 +1,22 @@
 package moe.shizuku.privileged.api
 
-import android.content.Context
 import android.os.Build
+import android.os.Binder
+import android.os.Parcel
 import android.os.Process
-import androidx.annotation.Keep
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/**
- * Instantiated by Shizuku in its privileged user-service process.
- * Only exposes fixed, read-only diagnostics and directory listing.
- */
-class MaxUserService : IMaxUserService.Stub {
-    @Keep
-    constructor(context: Context) : super()
-
-    constructor() : super()
+/** Independent MAX Binder API. Only the app UID that started it, ADB shell and ROOT may call it. */
+class MaxUserService(private val authorizedAppUid: Int) : IMaxUserService.Stub() {
+    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+        val callerUid = Binder.getCallingUid()
+        if (callerUid != authorizedAppUid && callerUid != Process.SHELL_UID && callerUid != Process.ROOT_UID) {
+            reply?.writeException(SecurityException("MAX API access denied for UID $callerUid"))
+            return true
+        }
+        return super.onTransact(code, data, reply, flags)
+    }
 
     override fun getRuntimeInfo(): String {
         return "uid=${Process.myUid()}\npid=${Process.myPid()}\nandroid=${Build.VERSION.RELEASE}\nmodel=${Build.MODEL}"
