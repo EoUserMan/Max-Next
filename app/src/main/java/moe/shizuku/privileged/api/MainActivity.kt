@@ -1488,18 +1488,7 @@ private fun MaxModuleScreen(page: MaxPage) {
                 item { Text("O backup copia arquivos e pastas acessíveis no armazenamento compartilhado. Dados privados de outros apps e diretórios bloqueados pelo Android não são incluídos.", style = MaterialTheme.typography.bodySmall) }
             }
             MaxPage.WIRELESS -> {
-                item {
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("INICIALIZAÇÃO SHIZUKU", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            Text("1. Ative as Opções do desenvolvedor do Android.\n2. Abra Depuração sem fio e ative-a.\n3. No aplicativo Shizuku, use a opção de pareamento e siga as instruções exibidas pelo Android.\n4. Depois que o Binder estiver ativo, volte ao MAX e conecte o Serviço MAX.")
-                        }
-                    }
-                }
-                item { Button(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir opções do desenvolvedor") } }
-                item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir configurações de Wi-Fi") } }
-                item { OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/guide/setup/"))) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir guia oficial do Shizuku") } }
-                item { Text("O MAX não inicia o servidor Shizuku por conta própria. A inicialização é feita pelo Shizuku oficial ou por Sui em dispositivos com root.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { MaxWirelessSetupCard() }
             }
             else -> {
                 if (page == MaxPage.AUTOMATION) {
