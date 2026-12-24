@@ -39,6 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import androidx.core.content.FileProvider
 import android.webkit.MimeTypeMap
+import java.util.concurrent.TimeUnit
+import androidx.work.WorkManager
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.media3.ui.PlayerView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.common.MediaItem
@@ -951,6 +955,7 @@ private fun MaxModuleScreen(page: MaxPage) {
     var busy by remember { mutableStateOf(false) }
     var packageName by remember { mutableStateOf("") }
     var confirmForceStop by remember { mutableStateOf(false) }
+    var lastAutomationReport by remember { mutableStateOf("") }
     var backupSource by remember { mutableStateOf("") }
     var backupDestination by remember { mutableStateOf("") }
     var backupFolder by remember { mutableStateOf("/storage/emulated/0/MAX_Backups") }
@@ -1124,6 +1129,29 @@ private fun MaxModuleScreen(page: MaxPage) {
             }
             else -> {
                 if (page == MaxPage.AUTOMATION) {
+                    item {
+                        Button(onClick = {
+                            val request = PeriodicWorkRequestBuilder<MaxAutomationWorker>(6, TimeUnit.HOURS).build()
+                            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                                "max_scheduled_diagnostics", ExistingPeriodicWorkPolicy.KEEP, request
+                            )
+                            output = "Diagnóstico automático agendado para repetir a cada 6 horas. O Shizuku precisa estar ativo e autorizado."
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Schedule, null); Spacer(Modifier.width(8.dp)); Text("Agendar diagnóstico a cada 6 horas")
+                        }
+                    }
+                    item {
+                        OutlinedButton(onClick = {
+                            WorkManager.getInstance(context).cancelUniqueWork("max_scheduled_diagnostics")
+                            output = "Agendamento cancelado."
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Cancelar agendamento") }
+                    }
+                    item {
+                        OutlinedButton(onClick = {
+                            lastAutomationReport = context.getSharedPreferences("max_automation", android.content.Context.MODE_PRIVATE).getString("last_result", "Nenhum relatório automático salvo.") ?: "Nenhum relatório automático salvo."
+                            output = lastAutomationReport
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Ver último relatório automático") }
+                    }
                     item {
                         Button(onClick = {
                             if (!MaxShizukuService.isConnected()) { output = "Conecte o serviço MAX primeiro." }
