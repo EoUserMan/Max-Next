@@ -251,6 +251,73 @@ class MaxUserService : IMaxUserService.Stub {
         } catch (e: Exception) { "ERRO ao extrair: ${e.message}" }
     }
 
+
+    private fun trashDirectory(): File = File("/storage/emulated/0/.MAX_Trash")
+
+    override fun trashPath(path: String): String {
+        val target = safeSharedFile(path) ?: return "ERRO: caminho não permitido."
+        val root = File("/storage/emulated/0").canonicalFile
+        val trash = trashDirectory()
+        if (!target.exists() || target == root || target == trash || target.path.startsWith(trash.path + File.separator)) return "ERRO: item inválido para a lixeira."
+        return try {
+            if (!trash.exists() && !trash.mkdirs()) return "ERRO: não foi possível criar a lixeira."
+            val id = System.currentTimeMillis().toString() + "_" + java.util.UUID.randomUUID().toString().take(8)
+            val payload = File(trash, id + ".item")
+            val metadata = File(trash, id + ".meta")
+            if (!target.renameTo(payload)) return "ERRO: Android não permitiu mover o item para a lixeira."
+            try {
+                val encoded = android.util.Base64.encodeToString(target.absolutePath.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+                metadata.writeText(encoded, Charsets.UTF_8)
+            } catch (e: Exception) {
+                payload.renameTo(target)
+                throw e
+            }
+            "Movido para a Lixeira MAX."
+        } catch (e: Exception) { "ERRO: ${e.message}" }
+    }
+
+    override fun listTrash(): Array<String> {
+        val trash = trashDirectory()
+        if (!trash.exists()) return emptyArray()
+        return trash.listFiles()?.filter { it.name.endsWith(".item") }?.map { item ->
+            val id = item.name.removeSuffix(".item")
+            val meta = File(trash, id + ".meta")
+            val original = runCatching {
+                String(android.util.Base64.decode(meta.readText(Charsets.UTF_8), android.util.Base64.DEFAULT), Charsets.UTF_8)
+            }.getOrDefault("")
+            "TRASH\\t$id\\t${item.name.removeSuffix(".item")}\\t$original\\t${item.length()}"
+        }?.toTypedArray() ?: emptyArray()
+    }
+
+    override fun restoreTrash(trashId: String): String {
+        if (!trashId.matches(Regex("[0-9]+_[a-f0-9-]{8}"))) return "ERRO: identificador inválido."
+        val trash = trashDirectory()
+        val item = File(trash, "$trashId.item")
+        val meta = File(trash, "$trashId.meta")
+        if (!item.exists() || !meta.exists()) return "ERRO: item não encontrado na lixeira."
+        return try {
+            val originalPath = String(android.util.Base64.decode(meta.readText(Charsets.UTF_8), android.util.Base64.DEFAULT), Charsets.UTF_8)
+            val destination = safeSharedFile(originalPath) ?: return "ERRO: caminho original não permitido."
+            if (destination.exists()) return "ERRO: já existe um item no local original. Renomeie ou mova o item atual antes de restaurar."
+            destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) return "ERRO: não foi possível recriar a pasta original." }
+            if (!item.renameTo(destination)) return "ERRO: não foi possível restaurar."
+            meta.delete()
+            "Item restaurado para ${destination.absolutePath}."
+        } catch (e: Exception) { "ERRO: ${e.message}" }
+    }
+
+    override fun permanentlyDeleteTrash(trashId: String): String {
+        if (!trashId.matches(Regex("[0-9]+_[a-f0-9-]{8}"))) return "ERRO: identificador inválido."
+        val trash = trashDirectory()
+        val item = File(trash, "$trashId.item")
+        val meta = File(trash, "$trashId.meta")
+        if (!item.exists()) return "ERRO: item não encontrado."
+        return if (deleteTree(item, 0)) {
+            meta.delete()
+            "Item removido permanentemente."
+        } else "ERRO: não foi possível excluir o item."
+    }
+
     private fun safeSharedFile(path: String): File? = try {
         val root = File("/storage/emulated/0").canonicalFile
         val candidate = File(path).canonicalFile
