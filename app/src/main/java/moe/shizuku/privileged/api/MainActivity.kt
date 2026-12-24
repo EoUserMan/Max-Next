@@ -99,24 +99,37 @@ private fun ShizukuMaxApp() {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                NavigationBar {
-                    listOf(MaxPage.HOME, MaxPage.APPS, MaxPage.EXPLORER, MaxPage.SHELL, MaxPage.TOOLS).forEach { item ->
-                        NavigationBarItem(
-                            selected = page == item,
-                            onClick = { page = item },
-                            icon = {
-                                Icon(when (item) {
-                                    MaxPage.HOME -> Icons.Default.Home
-                                    MaxPage.APPS -> Icons.Default.Apps
-                                    MaxPage.EXPLORER -> Icons.Default.FolderOpen
-                                    MaxPage.SHELL -> Icons.Default.Terminal
-                                    MaxPage.FILES -> Icons.Default.Folder
-                                    MaxPage.TOOLS -> Icons.Default.Build
-                                    else -> Icons.Default.Build
-                                }, contentDescription = item.label)
-                            },
-                            label = { Text(item.label) }
-                        )
+                Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center) {
+                    Surface(
+                        shape = RoundedCornerShape(40.dp),
+                        color = Color(0xFF24212B),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF51495D)),
+                        shadowElevation = 12.dp
+                    ) {
+                        NavigationBar(
+                            containerColor = Color.Transparent,
+                            tonalElevation = 0.dp,
+                            windowInsets = WindowInsets(0)
+                        ) {
+                            listOf(MaxPage.HOME, MaxPage.APPS, MaxPage.EXPLORER, MaxPage.SHELL, MaxPage.TOOLS).forEach { item ->
+                                NavigationBarItem(
+                                    selected = page == item,
+                                    onClick = { page = item },
+                                    icon = {
+                                        Icon(when (item) {
+                                            MaxPage.HOME -> Icons.Default.Home
+                                            MaxPage.APPS -> Icons.Default.Apps
+                                            MaxPage.EXPLORER -> Icons.Default.FolderOpen
+                                            MaxPage.SHELL -> Icons.Default.Terminal
+                                            MaxPage.TOOLS -> Icons.Default.Build
+                                            else -> Icons.Default.Build
+                                        }, contentDescription = item.label)
+                                    },
+                                    label = null
+                                )
+                            }
+                        }
                     }
                 }
             }
