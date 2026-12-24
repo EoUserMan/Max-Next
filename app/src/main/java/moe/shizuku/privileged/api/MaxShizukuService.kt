@@ -105,6 +105,8 @@ object MaxShizukuService {
     fun listTrash(): List<String> = remote?.listTrash()?.toList() ?: emptyList()
     fun restoreTrash(trashId: String): String = remote?.restoreTrash(trashId) ?: "Serviço MAX desconectado."
     fun permanentlyDeleteTrash(trashId: String): String = remote?.permanentlyDeleteTrash(trashId) ?: "Serviço MAX desconectado."
+    fun createVersionedBackup(source: String, backupDirectory: String): String = remote?.createVersionedBackup(source, backupDirectory) ?: "Serviço MAX desconectado."
+    fun listBackupVersions(backupDirectory: String): List<String> = remote?.listBackupVersions(backupDirectory)?.toList() ?: emptyList()
 
 
     @Synchronized
