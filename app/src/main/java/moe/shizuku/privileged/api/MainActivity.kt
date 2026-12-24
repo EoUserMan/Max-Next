@@ -946,6 +946,30 @@ private fun MaxModuleScreen(page: MaxPage) {
                         }
                     }, enabled = backupSource.isNotBlank() && backupDestination.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Inverter origem e destino para restaurar") }
                 }
+                item {
+                    OutlinedButton(onClick = {
+                        if (!MaxShizukuService.isConnected()) output = "Conecte o serviço MAX primeiro."
+                        else scope.launch {
+                            busy = true
+                            output = withContext(Dispatchers.IO) { MaxShizukuService.createZip(backupSource.trim(), backupDestination.trim()) }
+                            busy = false
+                        }
+                    }, enabled = !busy && backupSource.isNotBlank() && backupDestination.endsWith(".zip", true) && MaxShizukuService.isConnected(), modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.FolderZip, null); Spacer(Modifier.width(8.dp)); Text("Criar backup compactado ZIP")
+                    }
+                }
+                item {
+                    OutlinedButton(onClick = {
+                        if (!MaxShizukuService.isConnected()) output = "Conecte o serviço MAX primeiro."
+                        else scope.launch {
+                            busy = true
+                            output = withContext(Dispatchers.IO) { MaxShizukuService.extractZip(backupSource.trim(), backupDestination.trim()) }
+                            busy = false
+                        }
+                    }, enabled = !busy && backupSource.endsWith(".zip", true) && backupDestination.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Unarchive, null); Spacer(Modifier.width(8.dp)); Text("Restaurar backup ZIP")
+                    }
+                }
                 item { Text("O backup copia arquivos e pastas acessíveis no armazenamento compartilhado. Dados privados de outros apps e diretórios bloqueados pelo Android não são incluídos.", style = MaterialTheme.typography.bodySmall) }
             }
             MaxPage.WIRELESS -> {
