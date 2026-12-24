@@ -590,6 +590,8 @@ private fun MaxExplorerScreen() {
     var sortBySize by remember { mutableStateOf(false) }
     var fileInfo by remember { mutableStateOf<String?>(null) }
     var confirmBatchDelete by remember { mutableStateOf(false) }
+    var showTrash by remember { mutableStateOf(false) }
+    var trashItems by remember { mutableStateOf<List<String>>(emptyList()) }
     val multiSelected = remember { mutableStateListOf<String>() }
 
     fun load(target: String) {
@@ -618,7 +620,7 @@ private fun MaxExplorerScreen() {
             loading = true
             val result = withContext(Dispatchers.IO) {
                 when (action) {
-                    "delete" -> MaxShizukuService.deletePath(item)
+                    "delete" -> MaxShizukuService.trashPath(item)
                     "rename" -> MaxShizukuService.renamePath(item, value)
                     "copy" -> MaxShizukuService.copyPath(item, value)
                     "move" -> MaxShizukuService.movePath(item, value)
@@ -643,6 +645,7 @@ private fun MaxExplorerScreen() {
                 Text("MAX EXPLORER", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("Gerenciamento de arquivos pelo Shizuku", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            IconButton(onClick = { scope.launch { trashItems = withContext(Dispatchers.IO) { MaxShizukuService.listTrash() }; showTrash = true } }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.DeleteSweep, "Lixeira") }
             IconButton(onClick = { load(path) }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.Refresh, "Atualizar") }
         }
         OutlinedTextField(path, { path = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Caminho") })
@@ -697,11 +700,50 @@ private fun MaxExplorerScreen() {
         }
         Text("Operações limitadas ao armazenamento compartilhado acessível. Android/data e Android/obb podem continuar protegidos pelo sistema.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    if (showTrash) {
+        AlertDialog(
+            onDismissRequest = { showTrash = false },
+            title = { Text("Lixeira MAX") },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    if (trashItems.isEmpty()) item { Text("A lixeira está vazia.") }
+                    items(trashItems, key = { it }) { row ->
+                        val parts = row.split('\t', limit = 5)
+                        val id = parts.getOrNull(1).orEmpty()
+                        val original = parts.getOrNull(3).orEmpty()
+                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Text(original.substringAfterLast("/"), fontWeight = FontWeight.SemiBold)
+                            Text(original, style = MaterialTheme.typography.bodySmall)
+                            Row {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) { MaxShizukuService.restoreTrash(id) }
+                                        status = result
+                                        trashItems = withContext(Dispatchers.IO) { MaxShizukuService.listTrash() }
+                                        load(path)
+                                    }
+                                }) { Text("Restaurar") }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) { MaxShizukuService.permanentlyDeleteTrash(id) }
+                                        status = result
+                                        trashItems = withContext(Dispatchers.IO) { MaxShizukuService.listTrash() }
+                                    }
+                                }) { Text("Excluir definitivamente", color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTrash = false }) { Text("Fechar") } }
+        )
+    }
     if (confirmBatchDelete) {
         AlertDialog(
             onDismissRequest = { confirmBatchDelete = false },
             title = { Text("Excluir vários itens?") },
-            text = { Text("Esta ação excluirá permanentemente ${multiSelected.size} itens selecionados.") },
+            text = { Text("${multiSelected.size} itens serão movidos para a Lixeira MAX e poderão ser restaurados.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmBatchDelete = false
@@ -709,14 +751,14 @@ private fun MaxExplorerScreen() {
                         loading = true
                         var completed = 0
                         multiSelected.toList().forEach { item ->
-                            val result = withContext(Dispatchers.IO) { MaxShizukuService.deletePath(item) }
+                            val result = withContext(Dispatchers.IO) { MaxShizukuService.trashPath(item) }
                             if (!result.startsWith("ERRO")) completed++
                         }
                         multiSelected.clear()
-                        status = "$completed itens excluídos em lote"
+                        status = "$completed itens enviados para a Lixeira MAX"
                         load(path)
                     }
-                }) { Text("Excluir", color = MaterialTheme.colorScheme.error) }
+                }) { Text("Mover para lixeira", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmBatchDelete = false }) { Text("Cancelar") } }
         )
