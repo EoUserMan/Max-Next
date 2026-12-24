@@ -823,6 +823,8 @@ private fun MaxExplorerScreen(onEditText: (String) -> Unit = {}) {
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
     var showFavorites by remember { mutableStateOf(false) }
     var path by remember { mutableStateOf("/storage/emulated/0") }
+    var pathHistory by remember { mutableStateOf(listOf("/storage/emulated/0")) }
+    var historyIndex by remember { mutableIntStateOf(0) }
     var tabs by remember { mutableStateOf(listOf("/storage/emulated/0")) }
     var activeTab by remember { mutableStateOf(0) }
     var entries by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -842,14 +844,21 @@ private fun MaxExplorerScreen(onEditText: (String) -> Unit = {}) {
     var trashItems by remember { mutableStateOf<List<String>>(emptyList()) }
     val multiSelected = remember { mutableStateListOf<String>() }
 
-    fun load(target: String) {
+    fun load(target: String, recordHistory: Boolean = true, targetHistoryIndex: Int? = null) {
         scope.launch {
             loading = true
             val result = withContext(Dispatchers.IO) { MaxShizukuService.listDirectory(target) }
             if (result.size == 1 && result.first().startsWith("ERRO:")) {
                 entries = emptyList(); status = result.first()
             } else {
-                entries = result; path = target; status = "${result.size} itens"
+                entries = result
+                if (targetHistoryIndex != null) historyIndex = targetHistoryIndex
+                else if (recordHistory && target != path) {
+                    pathHistory = (pathHistory.take(historyIndex + 1) + target).takeLast(100)
+                    historyIndex = pathHistory.lastIndex
+                }
+                path = target
+                status = "${result.size} itens"
                 tabs = tabs.toMutableList().also { while (it.size <= activeTab) it.add(target); it[activeTab] = target }
             }
             loading = false
@@ -935,6 +944,8 @@ private fun MaxExplorerScreen(onEditText: (String) -> Unit = {}) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { load(path.trim()) }, enabled = !loading && path.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.weight(1f)) { Text("Abrir caminho") }
+            IconButton(onClick = { if (historyIndex > 0) load(pathHistory[historyIndex - 1], recordHistory = false, targetHistoryIndex = historyIndex - 1) }, enabled = !loading && historyIndex > 0) { Icon(Icons.Default.ArrowBack, "Voltar no histórico") }
+            IconButton(onClick = { if (historyIndex < pathHistory.lastIndex) load(pathHistory[historyIndex + 1], recordHistory = false, targetHistoryIndex = historyIndex + 1) }, enabled = !loading && historyIndex < pathHistory.lastIndex) { Icon(Icons.Default.ArrowForward, "Avançar no histórico") }
             OutlinedButton(onClick = { val parent = java.io.File(path).parent; if (parent != null && parent.startsWith("/storage/emulated/0")) load(parent) }, enabled = !loading && path != "/storage/emulated/0") { Icon(Icons.Default.ArrowUpward, "Voltar") }
             OutlinedButton(onClick = { createFolder = true }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.CreateNewFolder, "Nova pasta") }
             OutlinedButton(onClick = { sortBySize = !sortBySize; entries = entries.sortedWith(if (sortBySize) compareByDescending<String> { it.split('\t').getOrNull(1)?.toLongOrNull() ?: 0L } else compareBy<String> { it.substringAfterLast('\t').lowercase() }) }, enabled = entries.isNotEmpty()) { Icon(Icons.Default.Sort, "Ordenar") }
