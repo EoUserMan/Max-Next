@@ -107,6 +107,7 @@ object MaxShizukuService {
     fun permanentlyDeleteTrash(trashId: String): String = remote?.permanentlyDeleteTrash(trashId) ?: "Serviço MAX desconectado."
     fun createVersionedBackup(source: String, backupDirectory: String): String = remote?.createVersionedBackup(source, backupDirectory) ?: "Serviço MAX desconectado."
     fun listBackupVersions(backupDirectory: String): List<String> = remote?.listBackupVersions(backupDirectory)?.toList() ?: emptyList()
+    fun forceStopPackage(packageName: String): String = remote?.forceStopPackage(packageName) ?: "Serviço MAX desconectado."
 
 
     @Synchronized
