@@ -797,6 +797,25 @@ private fun MaxModuleScreen(page: MaxPage) {
                 item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Configurações do Android") } }
             }
             else -> {
+                if (page == MaxPage.AUTOMATION) {
+                    item {
+                        Button(onClick = {
+                            if (!MaxShizukuService.isConnected()) { output = "Conecte o serviço MAX primeiro." }
+                            else scope.launch {
+                                busy = true
+                                val report = StringBuilder("RELATÓRIO MAX AUTOMATION\\n")
+                                listOf("identity", "android", "battery", "storage", "memory", "packages").forEach { id ->
+                                    report.append("\\n--- ").append(id.uppercase()).append(" ---\\n")
+                                    report.append(withContext(Dispatchers.IO) { MaxShizukuService.runDiagnostic(id) }).append("\\n")
+                                }
+                                output = report.toString()
+                                busy = false
+                            }
+                        }, enabled = !busy && MaxShizukuService.isConnected(), modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.PlayCircle, null); Spacer(Modifier.width(8.dp)); Text(if (busy) "Executando rotina…" else "Executar diagnóstico completo")
+                        }
+                    }
+                }
                 items(actions) { (id, label) ->
                     OutlinedButton(onClick = { run(id) }, enabled = !busy && MaxShizukuService.isConnected(), modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(label)
