@@ -20,4 +20,5 @@ interface IMaxUserService {
     String permanentlyDeleteTrash(String trashId);
     String createVersionedBackup(String source, String backupDirectory);
     String[] listBackupVersions(String backupDirectory);
+    String forceStopPackage(String packageName);
 }
