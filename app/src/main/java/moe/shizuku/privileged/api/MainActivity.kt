@@ -753,6 +753,7 @@ private fun MaxExplorerScreen() {
     var sortBySize by remember { mutableStateOf(false) }
     var fileInfo by remember { mutableStateOf<String?>(null) }
     var confirmBatchDelete by remember { mutableStateOf(false) }
+    var batchDestination by remember { mutableStateOf("") }
     var showTrash by remember { mutableStateOf(false) }
     var trashItems by remember { mutableStateOf<List<String>>(emptyList()) }
     val multiSelected = remember { mutableStateListOf<String>() }
@@ -861,8 +862,44 @@ private fun MaxExplorerScreen() {
         if (multiSelected.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${multiSelected.size} selecionados", modifier = Modifier.weight(1f))
-                TextButton(onClick = { confirmBatchDelete = true }, enabled = !loading) { Text("Excluir selecionados", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { confirmBatchDelete = true }, enabled = !loading) { Text("Lixeira", color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = { multiSelected.clear() }) { Text("Cancelar") }
+            }
+            OutlinedTextField(batchDestination, { batchDestination = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Destino para copiar/mover em lote") }, placeholder = { Text("/storage/emulated/0/Download") })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    val targets = multiSelected.toList()
+                    if (batchDestination.isBlank()) status = "Informe a pasta de destino."
+                    else scope.launch {
+                        loading = true
+                        var ok = 0
+                        targets.forEach { item ->
+                            val destination = batchDestination.trimEnd('/') + "/" + java.io.File(item).name
+                            val result = withContext(Dispatchers.IO) { MaxShizukuService.copyPath(item, destination) }
+                            if (!result.startsWith("ERRO")) ok++
+                        }
+                        status = "$ok de ${targets.size} itens copiados."
+                        multiSelected.clear()
+                        load(path)
+                    }
+                }, enabled = !loading && batchDestination.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.weight(1f)) { Text("Copiar em lote") }
+                OutlinedButton(onClick = {
+                    val targets = multiSelected.toList()
+                    if (batchDestination.isBlank()) status = "Informe a pasta de destino."
+                    else scope.launch {
+                        loading = true
+                        var ok = 0
+                        targets.forEach { item ->
+                            val destination = batchDestination.trimEnd('/') + "/" + java.io.File(item).name
+                            val result = withContext(Dispatchers.IO) { MaxShizukuService.movePath(item, destination) }
+                            if (!result.startsWith("ERRO")) ok++
+                        }
+                        status = "$ok de ${targets.size} itens movidos."
+                        multiSelected.clear()
+                        load(path)
+                    }
+                }, enabled = !loading && batchDestination.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.weight(1f)) { Text("Mover em lote") }
+            }
             }
         }
         HorizontalDivider()
