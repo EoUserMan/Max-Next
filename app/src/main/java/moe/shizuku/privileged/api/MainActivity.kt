@@ -520,7 +520,7 @@ private fun ToolsScreen() {
                         busy = true
                         output = "Lendo diretório…"
                         val result = withContext(Dispatchers.IO) {
-                            MaxShizukuService.listDirectory(directory.trim()).joinToString("\\n")
+                            MaxShizukuService.listDirectory(directory.trim()).joinToString("\n")
                         }
                         output = result
                         busy = false
@@ -666,9 +666,9 @@ private fun MaxShellScreen() {
         }
         scope.launch {
             busy = true
-            output = "$ $clean\\nExecutando…"
+            output = "$ $clean\nExecutando…"
             val result = withContext(Dispatchers.IO) { MaxShizukuService.executeShell(clean) }
-            output = "$ $clean\\n$result"
+            output = "$ $clean\n$result"
             history = (listOf(clean) + history.filterNot { it == clean }).take(12)
             busy = false
         }
