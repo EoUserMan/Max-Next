@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Shizuku-Max"
+rootProject.name = "Max-Next"
 include(":app")
