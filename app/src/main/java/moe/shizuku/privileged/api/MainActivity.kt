@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
+import androidx.core.content.FileProvider
+import android.webkit.MimeTypeMap
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -716,6 +718,10 @@ private fun MaxExplorerScreen() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(item, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { openExplorerFile(context, item, false) }) { Text("Abrir") }
+                        TextButton(onClick = { openExplorerFile(context, item, true) }) { Text("Compartilhar") }
+                    }
                     TextButton(onClick = { scope.launch { fileInfo = withContext(Dispatchers.IO) { MaxShizukuService.getFileInfo(item) } } }) { Text("Ver propriedades") }
                     TextButton(onClick = { operate("zip", "${path.trimEnd('/')}/${java.io.File(item).name}.zip") }) { Text("Compactar em ZIP aqui") }
                     if (item.endsWith(".zip", true)) TextButton(onClick = { operate("unzip", path) }) { Text("Extrair ZIP nesta pasta") }
@@ -1000,5 +1006,22 @@ private fun MaxTextEditorScreen() {
             Text(status, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text("Editor UTF-8 para arquivos de texto de até 2 MB. A gravação depende da permissão concedida pelo seletor Android.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun openExplorerFile(context: android.content.Context, path: String, share: Boolean) {
+    runCatching {
+        val file = java.io.File(path).canonicalFile
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val extension = file.extension.lowercase()
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "*/*"
+        val intent = Intent(if (share) Intent.ACTION_SEND else Intent.ACTION_VIEW).apply {
+            type = mime
+            if (share) putExtra(Intent.EXTRA_STREAM, uri) else setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, if (share) "Compartilhar arquivo" else "Abrir arquivo com"))
+    }.onFailure {
+        android.widget.Toast.makeText(context, "Não foi possível abrir: ${it.message}", android.widget.Toast.LENGTH_LONG).show()
     }
 }
