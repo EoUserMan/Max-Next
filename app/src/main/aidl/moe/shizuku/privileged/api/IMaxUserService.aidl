@@ -4,4 +4,5 @@ interface IMaxUserService {
     String getRuntimeInfo();
     String runDiagnostic(String commandId);
     String[] listDirectory(String path);
+    String executeShell(String commandLine);
 }
