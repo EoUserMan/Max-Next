@@ -582,6 +582,11 @@ private fun MaxExplorerScreen() {
     var dialogValue by remember { mutableStateOf("") }
     var dialogMode by remember { mutableStateOf("") }
     var createFolder by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchMode by remember { mutableStateOf(false) }
+    var sortBySize by remember { mutableStateOf(false) }
+    var fileInfo by remember { mutableStateOf<String?>(null) }
+    val multiSelected = remember { mutableStateListOf<String>() }
 
     fun load(target: String) {
         scope.launch {
@@ -613,6 +618,8 @@ private fun MaxExplorerScreen() {
                     "rename" -> MaxShizukuService.renamePath(item, value)
                     "copy" -> MaxShizukuService.copyPath(item, value)
                     "move" -> MaxShizukuService.movePath(item, value)
+                    "zip" -> MaxShizukuService.createZip(item, value)
+                    "unzip" -> MaxShizukuService.extractZip(item, value)
                     "mkdir" -> MaxShizukuService.createDirectory("${path.trimEnd('/')}/$value")
                     else -> "Ação desconhecida."
                 }
@@ -635,25 +642,60 @@ private fun MaxExplorerScreen() {
             IconButton(onClick = { load(path) }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.Refresh, "Atualizar") }
         }
         OutlinedTextField(path, { path = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Caminho") })
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(searchQuery, { searchQuery = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("Pesquisar em toda a pasta") }, leadingIcon = { Icon(Icons.Default.Search, null) })
+            Button(onClick = {
+                if (searchQuery.isNotBlank()) scope.launch {
+                    loading = true
+                    val found = withContext(Dispatchers.IO) { MaxShizukuService.searchFiles(path, searchQuery) }
+                    entries = found
+                    searchMode = true
+                    status = if (found.any { it.startsWith("ERRO:") }) found.first() else "${found.size} resultados (máximo 500)"
+                    loading = false
+                }
+            }, enabled = !loading && searchQuery.isNotBlank() && MaxShizukuService.isConnected()) { Icon(Icons.Default.Search, "Pesquisar") }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { load(path.trim()) }, enabled = !loading && path.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.weight(1f)) { Text("Abrir caminho") }
             OutlinedButton(onClick = { val parent = java.io.File(path).parent; if (parent != null && parent.startsWith("/storage/emulated/0")) load(parent) }, enabled = !loading && path != "/storage/emulated/0") { Icon(Icons.Default.ArrowUpward, "Voltar") }
             OutlinedButton(onClick = { createFolder = true }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.CreateNewFolder, "Nova pasta") }
+            OutlinedButton(onClick = { sortBySize = !sortBySize; entries = entries.sortedWith(if (sortBySize) compareByDescending<String> { it.split("\\t").getOrNull(1)?.toLongOrNull() ?: 0L } else compareBy<String> { it.substringAfterLast("\\t").lowercase() }) }, enabled = entries.isNotEmpty()) { Icon(Icons.Default.Sort, "Ordenar") }
         }
-        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(status, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (searchMode) TextButton(onClick = { searchMode = false; searchQuery = ""; load(path) }) { Text("Limpar busca") }
+        }
+        if (multiSelected.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${multiSelected.size} selecionados", modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    scope.launch {
+                        loading = true
+                        var completed = 0
+                        multiSelected.toList().forEach { item ->
+                            val result = withContext(Dispatchers.IO) { MaxShizukuService.deletePath(item) }
+                            if (!result.startsWith("ERRO")) completed++
+                        }
+                        multiSelected.clear(); status = "$completed itens excluídos em lote"; load(path)
+                    }
+                }, enabled = !loading) { Text("Excluir selecionados", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { multiSelected.clear() }) { Text("Cancelar") }
+            }
+        }
         HorizontalDivider()
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 6.dp)) {
             items(entries, key = { it }) { entry ->
                 val parts = entry.split("\\t", limit = 3)
                 val isDirectory = parts.getOrNull(0) == "DIR"
                 val size = parts.getOrNull(1).orEmpty()
-                val name = parts.getOrNull(2) ?: entry
-                val fullPath = "${path.trimEnd('/')}/$name"
+                val rawName = parts.getOrNull(2) ?: entry
+                val fullPath = if (searchMode) rawName else "${path.trimEnd('/')}/$rawName"
+                val name = rawName.substringAfterLast("/")
                 ListItem(
-                    modifier = Modifier.clickable { if (isDirectory) load(fullPath) else selected = fullPath },
-                    leadingContent = { Icon(if (isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { if (multiSelected.contains(fullPath)) multiSelected.remove(fullPath) else if (isDirectory && !searchMode) load(fullPath) else selected = fullPath },
+                    leadingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = multiSelected.contains(fullPath), onCheckedChange = { checked -> if (checked) multiSelected.add(fullPath) else multiSelected.remove(fullPath) }); Icon(if (isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary) } },
                     headlineContent = { Text(name, maxLines = 1) },
-                    supportingContent = { Text(if (isDirectory) "Pasta" else "Arquivo • $size bytes") },
+                    supportingContent = { Text((if (isDirectory) "Pasta" else "Arquivo • $size bytes") + if (searchMode) " • Resultado da busca" else "") },
                     trailingContent = { IconButton(onClick = { selected = fullPath }) { Icon(Icons.Default.MoreVert, "Ações") } }
                 )
                 HorizontalDivider()
@@ -661,6 +703,7 @@ private fun MaxExplorerScreen() {
         }
         Text("Operações limitadas ao armazenamento compartilhado acessível. Android/data e Android/obb podem continuar protegidos pelo sistema.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    fileInfo?.let { info -> AlertDialog(onDismissRequest = { fileInfo = null }, title = { Text("Propriedades") }, text = { Text(info) }, confirmButton = { TextButton(onClick = { fileInfo = null }) { Text("Fechar") } }) }
     if (createFolder) {
         AlertDialog(onDismissRequest = { createFolder = false }, title = { Text("Nova pasta") },
             text = { OutlinedTextField(dialogValue, { dialogValue = it }, label = { Text("Nome da pasta") }, singleLine = true) },
@@ -673,6 +716,9 @@ private fun MaxExplorerScreen() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(item, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { scope.launch { fileInfo = withContext(Dispatchers.IO) { MaxShizukuService.getFileInfo(item) } } }) { Text("Ver propriedades") }
+                    TextButton(onClick = { operate("zip", "${path.trimEnd('/')}/${java.io.File(item).name}.zip") }) { Text("Compactar em ZIP aqui") }
+                    if (item.endsWith(".zip", true)) TextButton(onClick = { operate("unzip", path) }) { Text("Extrair ZIP nesta pasta") }
                     if (dialogMode.isNotEmpty()) OutlinedTextField(dialogValue, { dialogValue = it }, label = { Text(when(dialogMode) { "rename" -> "Novo nome"; "copy" -> "Caminho de destino"; else -> "Novo caminho" }) }, singleLine = true)
                 }
             },
