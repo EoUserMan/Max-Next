@@ -128,29 +128,7 @@ private fun HomeScreen(
             Text("Central avançada do Android", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item { SupabaseStatusCard() }
-        item {
-            Card(shape = RoundedCornerShape(26.dp)) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(8.dp))
-                        Text("SERVIÇO SHIZUKU", style = MaterialTheme.typography.labelLarge)
-                        Spacer(Modifier.weight(1f))
-                        AssistChip(onClick = {}, label = { Text("Não conectado") })
-                    }
-                    Text("Servidor Shizuku não conectado", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(
-                        "O painel já está preparado, mas o servidor oficial ainda precisa ser integrado ao projeto. Abrir as opções de desenvolvedor não inicia o serviço.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(onClick = onOpenWirelessSettings, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Settings, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Abrir opções do desenvolvedor")
-                    }
-                }
-            }
-        }
+        item { ShizukuStatusCard() }
         item { Text("MÓDULOS MAX", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
         item {
             ModuleCard("MAX Control", "Permissões, App Ops e configurações autorizadas", Icons.Default.Tune)
