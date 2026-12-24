@@ -5,13 +5,98 @@ import android.os.Binder
 import android.os.Parcel
 import android.os.Process
 import java.io.File
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import java.util.concurrent.TimeUnit
 
 /** Independent MAX Binder API. Only the app UID that started it, ADB shell and ROOT may call it. */
 class MaxUserService(private val authorizedAppUid: Int) : IMaxUserService.Stub() {
+    private val permissionLock = ReentrantLock()
+    private val grantsFile = File("/data/local/tmp/max-access-grants.txt")
+    private val requestsFile = File("/data/local/tmp/max-access-requests.txt")
+
+    private fun grantedUids(): Set<Int> = runCatching {
+        grantsFile.readLines().mapNotNull { it.substringBefore('\t').toIntOrNull() }.toSet()
+    }.getOrDefault(emptySet())
+
+    private fun records(file: File): List<String> = runCatching { file.readLines().filter { it.isNotBlank() } }.getOrDefault(emptyList())
+
+    private fun saveRecords(file: File, lines: List<String>) {
+        val temp = File(file.parentFile, file.name + ".tmp")
+        temp.writeText(lines.distinct().joinToString("\n") + if (lines.isEmpty()) "" else "\n")
+        if (!temp.renameTo(file)) {
+            file.writeText(lines.distinct().joinToString("\n") + if (lines.isEmpty()) "" else "\n")
+            temp.delete()
+        }
+    }
+
+    private fun isManagerUid(uid: Int): Boolean =
+        uid == authorizedAppUid || uid == 0 || uid == 2000
+
+    private fun packageBelongsToUid(packageName: String, uid: Int): Boolean {
+        if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return false
+        return try {
+            val p = ProcessBuilder("cmd", "package", "list", "packages", "--uid", uid.toString())
+                .redirectErrorStream(true).start()
+            val output = p.inputStream.bufferedReader().use { it.readText().take(12000) }
+            p.waitFor(5, TimeUnit.SECONDS) && output.lineSequence().any {
+                it.trim() == "package:$packageName"
+            }
+        } catch (_: Exception) { false }
+    }
+
+    override fun requestAccess(packageName: String, requestedUid: Int): Boolean {
+        val caller = Binder.getCallingUid()
+        if (caller != requestedUid || requestedUid <= 1000 || !packageBelongsToUid(packageName, requestedUid)) return false
+        return permissionLock.withLock {
+            val row = "$requestedUid\\t$packageName"
+            val rows = records(requestsFile).toMutableList()
+            if (row !in rows) rows.add(row)
+            runCatching { saveRecords(requestsFile, rows) }.isSuccess
+        }
+    }
+
+    override fun isAccessGranted(requestedUid: Int): Boolean {
+        val caller = Binder.getCallingUid()
+        return caller == requestedUid && (caller == authorizedAppUid || caller == 0 || caller == 2000 || caller in grantedUids())
+    }
+
+    override fun grantAccess(requestedUid: Int): Boolean {
+        if (!isManagerUid(Binder.getCallingUid()) || requestedUid <= 1000) return false
+        return permissionLock.withLock {
+            val request = records(requestsFile).firstOrNull { it.substringBefore('\t').toIntOrNull() == requestedUid }
+                ?: return@withLock false
+            val rows = records(grantsFile).filterNot { it.substringBefore('\t').toIntOrNull() == requestedUid }.toMutableList()
+            rows.add(request)
+            saveRecords(grantsFile, rows)
+            saveRecords(requestsFile, records(requestsFile).filterNot { it.substringBefore('\t').toIntOrNull() == requestedUid })
+            true
+        }
+    }
+
+    override fun revokeAccess(requestedUid: Int): Boolean {
+        if (!isManagerUid(Binder.getCallingUid())) return false
+        return permissionLock.withLock {
+            val old = records(grantsFile)
+            val updated = old.filterNot { it.substringBefore('\t').toIntOrNull() == requestedUid }
+            if (old == updated) false else { saveRecords(grantsFile, updated); true }
+        }
+    }
+
+    override fun getAccessRequests(): Array<String> {
+        if (!isManagerUid(Binder.getCallingUid())) return emptyArray()
+        return records(requestsFile).toTypedArray()
+    }
+
+    override fun getGrantedApps(): Array<String> {
+        if (!isManagerUid(Binder.getCallingUid())) return emptyArray()
+        return records(grantsFile).toTypedArray()
+    }
+
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         val callerUid = Binder.getCallingUid()
-        if (callerUid != authorizedAppUid && callerUid != 2000 && callerUid != 0) {
+        if (code != IMaxUserService.Stub.TRANSACTION_requestAccess &&
+            callerUid != authorizedAppUid && callerUid != 2000 && callerUid != 0 && callerUid !in grantedUids()) {
             reply?.writeException(SecurityException("MAX API access denied for UID $callerUid"))
             return true
         }
