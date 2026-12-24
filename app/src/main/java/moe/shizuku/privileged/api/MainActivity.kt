@@ -1343,6 +1343,14 @@ private fun MaxModuleScreen(page: MaxPage) {
                                 Text("$modified • $bytes bytes", style = MaterialTheme.typography.bodySmall)
                                 Text(versionPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 TextButton(onClick = { backupSource = versionPath; output = "Versão selecionada. Informe o destino e use a opção de cópia para restaurar." }) { Text("Selecionar para restauração") }
+                                TextButton(onClick = {
+                                    if (backupDestination.isBlank()) output = "Informe o caminho de destino da restauração."
+                                    else scope.launch {
+                                        busy = true
+                                        output = withContext(Dispatchers.IO) { MaxShizukuService.copyPath(versionPath, backupDestination.trim()) }
+                                        busy = false
+                                    }
+                                }, enabled = !busy && backupDestination.isNotBlank() && MaxShizukuService.isConnected()) { Text("Restaurar esta versão") }
                             }
                         }
                     }
