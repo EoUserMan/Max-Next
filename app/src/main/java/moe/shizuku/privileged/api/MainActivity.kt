@@ -588,6 +588,7 @@ private fun MaxExplorerScreen() {
     var searchMode by remember { mutableStateOf(false) }
     var sortBySize by remember { mutableStateOf(false) }
     var fileInfo by remember { mutableStateOf<String?>(null) }
+    var confirmBatchDelete by remember { mutableStateOf(false) }
     val multiSelected = remember { mutableStateListOf<String>() }
 
     fun load(target: String) {
@@ -661,7 +662,7 @@ private fun MaxExplorerScreen() {
             Button(onClick = { load(path.trim()) }, enabled = !loading && path.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.weight(1f)) { Text("Abrir caminho") }
             OutlinedButton(onClick = { val parent = java.io.File(path).parent; if (parent != null && parent.startsWith("/storage/emulated/0")) load(parent) }, enabled = !loading && path != "/storage/emulated/0") { Icon(Icons.Default.ArrowUpward, "Voltar") }
             OutlinedButton(onClick = { createFolder = true }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.CreateNewFolder, "Nova pasta") }
-            OutlinedButton(onClick = { sortBySize = !sortBySize; entries = entries.sortedWith(if (sortBySize) compareByDescending<String> { it.split("\\t").getOrNull(1)?.toLongOrNull() ?: 0L } else compareBy<String> { it.substringAfterLast("\\t").lowercase() }) }, enabled = entries.isNotEmpty()) { Icon(Icons.Default.Sort, "Ordenar") }
+            OutlinedButton(onClick = { sortBySize = !sortBySize; entries = entries.sortedWith(if (sortBySize) compareByDescending<String> { it.split('\t').getOrNull(1)?.toLongOrNull() ?: 0L } else compareBy<String> { it.substringAfterLast('\t').lowercase() }) }, enabled = entries.isNotEmpty()) { Icon(Icons.Default.Sort, "Ordenar") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(status, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -670,24 +671,14 @@ private fun MaxExplorerScreen() {
         if (multiSelected.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${multiSelected.size} selecionados", modifier = Modifier.weight(1f))
-                TextButton(onClick = {
-                    scope.launch {
-                        loading = true
-                        var completed = 0
-                        multiSelected.toList().forEach { item ->
-                            val result = withContext(Dispatchers.IO) { MaxShizukuService.deletePath(item) }
-                            if (!result.startsWith("ERRO")) completed++
-                        }
-                        multiSelected.clear(); status = "$completed itens excluídos em lote"; load(path)
-                    }
-                }, enabled = !loading) { Text("Excluir selecionados", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { confirmBatchDelete = true }, enabled = !loading) { Text("Excluir selecionados", color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = { multiSelected.clear() }) { Text("Cancelar") }
             }
         }
         HorizontalDivider()
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 6.dp)) {
             items(entries, key = { it }) { entry ->
-                val parts = entry.split("\\t", limit = 3)
+                val parts = entry.split('\t', limit = 3)
                 val isDirectory = parts.getOrNull(0) == "DIR"
                 val size = parts.getOrNull(1).orEmpty()
                 val rawName = parts.getOrNull(2) ?: entry
@@ -705,6 +696,30 @@ private fun MaxExplorerScreen() {
         }
         Text("Operações limitadas ao armazenamento compartilhado acessível. Android/data e Android/obb podem continuar protegidos pelo sistema.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    if (confirmBatchDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmBatchDelete = false },
+            title = { Text("Excluir vários itens?") },
+            text = { Text("Esta ação excluirá permanentemente ${multiSelected.size} itens selecionados.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBatchDelete = false
+                    scope.launch {
+                        loading = true
+                        var completed = 0
+                        multiSelected.toList().forEach { item ->
+                            val result = withContext(Dispatchers.IO) { MaxShizukuService.deletePath(item) }
+                            if (!result.startsWith("ERRO")) completed++
+                        }
+                        multiSelected.clear()
+                        status = "$completed itens excluídos em lote"
+                        load(path)
+                    }
+                }) { Text("Excluir", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmBatchDelete = false }) { Text("Cancelar") } }
+        )
+    }
     fileInfo?.let { info -> AlertDialog(onDismissRequest = { fileInfo = null }, title = { Text("Propriedades") }, text = { Text(info) }, confirmButton = { TextButton(onClick = { fileInfo = null }) { Text("Fechar") } }) }
     if (createFolder) {
         AlertDialog(onDismissRequest = { createFolder = false }, title = { Text("Nova pasta") },
@@ -718,7 +733,7 @@ private fun MaxExplorerScreen() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(item, style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (java.io.File(item).isFile) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { openExplorerFile(context, item, false) }) { Text("Abrir") }
                         TextButton(onClick = { openExplorerFile(context, item, true) }) { Text("Compartilhar") }
                     }
