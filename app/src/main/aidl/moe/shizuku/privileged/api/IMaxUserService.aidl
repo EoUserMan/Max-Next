@@ -14,4 +14,8 @@ interface IMaxUserService {
     String[] searchFiles(String root, String query);
     String createZip(String source, String destinationZip);
     String extractZip(String sourceZip, String destinationDirectory);
+    String trashPath(String path);
+    String[] listTrash();
+    String restoreTrash(String trashId);
+    String permanentlyDeleteTrash(String trashId);
 }
