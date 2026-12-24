@@ -40,6 +40,6 @@ object MaxServer {
         val c = Class.forName("dalvik.system.VMRuntime")
         val runtime = c.getDeclaredMethod("getRuntime").apply { isAccessible = true }.invoke(null)
         c.getDeclaredMethod("setHiddenApiExemptions", Array<String>::class.java)
-            .apply { isAccessible = true }.invoke(runtime, arrayOf("Landroid/os/ServiceManager;"))
+            .apply { isAccessible = true }.invoke(runtime, arrayOf("Landroid/os/ServiceManager;", "Landroid/os/BinderInternal;"))
     }
 }
