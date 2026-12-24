@@ -576,6 +576,7 @@ private fun ToolsScreen() {
 @Composable
 private fun MaxExplorerScreen() {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var path by remember { mutableStateOf("/storage/emulated/0") }
     var entries by remember { mutableStateOf<List<String>>(emptyList()) }
     var selected by remember { mutableStateOf<String?>(null) }
