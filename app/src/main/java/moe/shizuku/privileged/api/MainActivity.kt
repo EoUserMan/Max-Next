@@ -594,6 +594,14 @@ private fun MaxExplorerScreen() {
         }
     }
     fun operate(action: String, value: String = "") {
+        if (action == "mkdir") {
+            scope.launch {
+                loading = true
+                status = withContext(Dispatchers.IO) { MaxShizukuService.createDirectory("${path.trimEnd('/')}/$value") }
+                load(path)
+            }
+            return
+        }
         val item = selected ?: return
         scope.launch {
             loading = true
