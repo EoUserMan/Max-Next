@@ -71,7 +71,7 @@ private fun ShizukuMaxApp() {
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 NavigationBar {
-                    MaxPage.entries.forEach { item ->
+                    listOf(MaxPage.HOME, MaxPage.APPS, MaxPage.EXPLORER, MaxPage.SHELL, MaxPage.FILES, MaxPage.TOOLS).forEach { item ->
                         NavigationBarItem(
                             selected = page == item,
                             onClick = { page = item },
