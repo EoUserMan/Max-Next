@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 class MaxUserService(private val authorizedAppUid: Int) : IMaxUserService.Stub() {
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         val callerUid = Binder.getCallingUid()
-        if (callerUid != authorizedAppUid && callerUid != Process.SHELL_UID && callerUid != Process.ROOT_UID) {
+        if (callerUid != authorizedAppUid && callerUid != 2000 && callerUid != 0) {
             reply?.writeException(SecurityException("MAX API access denied for UID $callerUid"))
             return true
         }
