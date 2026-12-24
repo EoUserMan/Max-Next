@@ -44,6 +44,13 @@ object MaxShizukuService {
 
     fun isConnected(): Boolean = remote?.asBinder()?.isBinderAlive == true
     fun connectionError(): String = lastError
+    fun requestAccess(packageName: String, uid: Int): Boolean = remote?.requestAccess(packageName, uid) ?: false
+    fun isAccessGranted(uid: Int): Boolean = remote?.isAccessGranted(uid) ?: false
+    fun grantAccess(uid: Int): Boolean = remote?.grantAccess(uid) ?: false
+    fun revokeAccess(uid: Int): Boolean = remote?.revokeAccess(uid) ?: false
+    fun getAccessRequests(): List<String> = remote?.accessRequests?.toList() ?: emptyList()
+    fun getGrantedApps(): List<String> = remote?.grantedApps?.toList() ?: emptyList()
+
     fun runtimeInfo(): String = remote?.getRuntimeInfo() ?: "MAX Server ainda não conectado."
     fun runDiagnostic(commandId: String): String = remote?.runDiagnostic(commandId) ?: "MAX Server ainda não conectado."
     fun listDirectory(path: String): List<String> = remote?.listDirectory(path)?.toList() ?: listOf("ERRO: MAX Server desconectado.")
