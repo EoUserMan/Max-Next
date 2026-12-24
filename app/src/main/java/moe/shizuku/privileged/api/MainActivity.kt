@@ -905,7 +905,6 @@ private fun MaxExplorerScreen() {
                     }
                 }, enabled = !loading && batchDestination.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.weight(1f)) { Text("Mover em lote") }
             }
-            }
         }
         HorizontalDivider()
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 6.dp)) {
