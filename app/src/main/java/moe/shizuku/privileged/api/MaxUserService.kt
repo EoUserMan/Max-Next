@@ -347,6 +347,21 @@ class MaxUserService : IMaxUserService.Stub {
         }?.toTypedArray() ?: emptyArray()
     }
 
+
+    override fun forceStopPackage(packageName: String): String {
+        val clean = packageName.trim()
+        if (!clean.matches(Regex("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+"))) return "ERRO: nome de pacote inválido."
+        if (clean == "com.android.systemui" || clean == "android" || clean == "com.eouser.shizukumax") return "ERRO: pacote protegido pelo MAX."
+        return try {
+            val process = ProcessBuilder("am", "force-stop", clean).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { it.readText().take(4000) }
+            if (!process.waitFor(8, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                "ERRO: tempo limite ao solicitar parada."
+            } else if (process.exitValue() == 0) "Solicitação de parada enviada para $clean." else "ERRO: ${output.ifBlank { "Android recusou a operação." }}"
+        } catch (e: Exception) { "ERRO: ${e.message}" }
+    }
+
     private fun safeSharedFile(path: String): File? = try {
         val root = File("/storage/emulated/0").canonicalFile
         val candidate = File(path).canonicalFile
