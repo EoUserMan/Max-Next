@@ -50,8 +50,8 @@ fun MaxWirelessSetupCard() {
     val code = pairingCode.trim()
     val devicePort = connectPort.trim()
     val validHost = host.isNotBlank() && !host.contains(" ") && !host.contains("/")
-    val validPair = pairPort.toIntOrNull() in 1..65535
-    val validConnect = devicePort.toIntOrNull() in 1..65535
+    val validPair = pairPort.toIntOrNull()?.let { it in 1..65535 } == true
+    val validConnect = devicePort.toIntOrNull()?.let { it in 1..65535 } == true
     val validCode = code.length >= 6
 
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
