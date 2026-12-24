@@ -169,6 +169,7 @@ fun ShizukuStatusCard() {
             if (actionMessage.isNotBlank()) {
                 Text(actionMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
+            if (connected) MaxPermissionManagerCard()
             Text(
                 "Binder: ${MaxServer.SERVICE_NAME} • API protegida por UID",
                 style = MaterialTheme.typography.bodySmall,
