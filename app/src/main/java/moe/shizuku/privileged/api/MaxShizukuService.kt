@@ -92,6 +92,13 @@ object MaxShizukuService {
     fun executeShell(commandLine: String): String = remote?.executeShell(commandLine)
         ?: "Serviço MAX ainda não conectado."
 
+    fun createDirectory(path: String): String = remote?.createDirectory(path) ?: "Serviço MAX desconectado."
+    fun deletePath(path: String): String = remote?.deletePath(path) ?: "Serviço MAX desconectado."
+    fun renamePath(path: String, newName: String): String = remote?.renamePath(path, newName) ?: "Serviço MAX desconectado."
+    fun copyPath(source: String, destination: String): String = remote?.copyPath(source, destination) ?: "Serviço MAX desconectado."
+    fun movePath(source: String, destination: String): String = remote?.movePath(source, destination) ?: "Serviço MAX desconectado."
+
+
     @Synchronized
     fun unbind() {
         val currentArgs = args
