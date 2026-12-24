@@ -78,6 +78,7 @@ private fun ShizukuMaxApp() {
     var page by remember { mutableStateOf(MaxPage.HOME) }
     var treeUri by remember { mutableStateOf<Uri?>(null) }
     var editUri by remember { mutableStateOf<Uri?>(null) }
+    var editPath by remember { mutableStateOf<String?>(null) }
     var editName by remember { mutableStateOf("") }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -134,7 +135,12 @@ private fun ShizukuMaxApp() {
                         onOpenBackup = { page = MaxPage.BACKUP }, onOpenWireless = { page = MaxPage.WIRELESS }, onOpenTextEditor = { page = MaxPage.TEXT_EDITOR }, onOpenMedia = { page = MaxPage.MEDIA }
                     )
                     MaxPage.APPS -> AppsScreen()
-                    MaxPage.EXPLORER -> MaxExplorerScreen()
+                    MaxPage.EXPLORER -> MaxExplorerScreen(onEditText = { target ->
+                        editPath = target
+                        editUri = null
+                        editName = java.io.File(target).name
+                        page = MaxPage.TEXT_EDITOR
+                    })
                     MaxPage.SHELL -> MaxShellScreen()
                     MaxPage.FILES -> FileManagerScreen(
                         rootUri = treeUri,
@@ -142,7 +148,7 @@ private fun ShizukuMaxApp() {
                         onEditFile = { uri, name -> editUri = uri; editName = name; page = MaxPage.TEXT_EDITOR }
                     )
                     MaxPage.TOOLS -> ToolsScreen()
-                    MaxPage.TEXT_EDITOR -> MaxTextEditorScreen(initialUri = editUri, initialName = editName)
+                    MaxPage.TEXT_EDITOR -> MaxTextEditorScreen(initialUri = editUri, initialName = editName, initialPath = editPath)
                     MaxPage.MEDIA -> MaxMediaScreen()
                     else -> MaxModuleScreen(page)
                 }
@@ -810,7 +816,7 @@ private fun ToolsScreen() {
 
 
 @Composable
-private fun MaxExplorerScreen() {
+private fun MaxExplorerScreen(onEditText: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("max_explorer", 0) }
@@ -1101,6 +1107,10 @@ private fun MaxExplorerScreen() {
                     if (java.io.File(item).isFile) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { openExplorerFile(context, item, false) }) { Text("Abrir") }
                         TextButton(onClick = { openExplorerFile(context, item, true) }) { Text("Compartilhar") }
+                    }
+                    val editableExtensions = setOf("txt", "md", "kt", "kts", "java", "json", "xml", "html", "css", "js", "ts", "py", "sh", "sql", "yml", "yaml", "gradle", "properties", "log", "csv")
+                    if (java.io.File(item).isFile && java.io.File(item).extension.lowercase() in editableExtensions) {
+                        TextButton(onClick = { onEditText(item); selected = null; dialogMode = ""; dialogValue = "" }) { Text("Editar no MAX Text Editor") }
                     }
                     TextButton(onClick = { scope.launch { fileInfo = withContext(Dispatchers.IO) { MaxShizukuService.getFileInfo(item) } } }) { Text("Ver propriedades") }
                     TextButton(onClick = { operate("zip", "${path.trimEnd('/')}/${java.io.File(item).name}.zip") }) { Text("Compactar em ZIP aqui") }
@@ -1566,10 +1576,11 @@ private fun MaxMediaScreen() {
 }
 
 @Composable
-private fun MaxTextEditorScreen(initialUri: Uri? = null, initialName: String = "") {
+private fun MaxTextEditorScreen(initialUri: Uri? = null, initialName: String = "", initialPath: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var fileUri by remember { mutableStateOf<Uri?>(null) }
+    var filePath by remember { mutableStateOf<String?>(null) }
     var fileName by remember { mutableStateOf("Nenhum arquivo aberto") }
     var content by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Abra um arquivo de texto para começar.") }
@@ -1601,6 +1612,25 @@ private fun MaxTextEditorScreen(initialUri: Uri? = null, initialName: String = "
         busy = false
     }
 
+    LaunchedEffect(initialPath) {
+        val target = initialPath ?: return@LaunchedEffect
+        busy = true
+        val result = withContext(Dispatchers.IO) { MaxShizukuService.readTextFile(target) }
+        if (result.startsWith("ERRO:")) status = result
+        else if (result.toByteArray(Charsets.UTF_8).size > 512 * 1024) status = "Arquivo maior que o limite de 512 KB para edição via Shizuku."
+        else {
+            fileUri = null
+            filePath = target
+            content = result
+            fileName = java.io.File(target).name
+            status = "Arquivo aberto pelo serviço Shizuku."
+            dirty = false
+            findText = ""
+            replaceText = ""
+        }
+        busy = false
+    }
+
     val codeMode = fileName.substringAfterLast('.', "").lowercase() in setOf("kt", "kts", "java", "js", "ts", "json", "xml", "html", "css", "py", "sh", "sql", "yml", "yaml", "gradle")
 
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -1617,6 +1647,7 @@ private fun MaxTextEditorScreen(initialUri: Uri? = null, initialName: String = "
                     if (value.length > 2_000_000) status = "Arquivo maior que o limite de 2 MB."
                     else {
                         fileUri = uri
+                        filePath = null
                         content = value
                         fileName = DocumentFile.fromSingleUri(context, uri)?.name ?: "Arquivo"
                         status = "Arquivo aberto em UTF-8."
@@ -1641,6 +1672,7 @@ private fun MaxTextEditorScreen(initialUri: Uri? = null, initialName: String = "
                 }
                 result.onSuccess {
                     fileUri = uri
+                    filePath = null
                     fileName = DocumentFile.fromSingleUri(context, uri)?.name ?: "Arquivo"
                     status = "Arquivo salvo."
                     dirty = false
@@ -1650,6 +1682,17 @@ private fun MaxTextEditorScreen(initialUri: Uri? = null, initialName: String = "
         }
     }
     fun saveCurrent() {
+        val targetPath = filePath
+        if (targetPath != null) {
+            scope.launch {
+                busy = true
+                val result = withContext(Dispatchers.IO) { MaxShizukuService.writeTextFile(targetPath, content) }
+                status = result
+                if (!result.startsWith("ERRO:")) dirty = false
+                busy = false
+            }
+            return
+        }
         val uri = fileUri ?: run { saveAsLauncher.launch("novo-arquivo.txt"); return }
         scope.launch {
             busy = true
