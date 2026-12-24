@@ -32,6 +32,14 @@ import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import androidx.core.content.FileProvider
 import android.webkit.MimeTypeMap
+import androidx.media3.ui.PlayerView
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.MediaItem
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
+import android.graphics.BitmapFactory
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,7 +49,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class MaxPage(val label: String) {
-    HOME("Início"), APPS("MAX APPS"), EXPLORER("Explorer"), SHELL("Shell"), FILES("SAF"), TOOLS("Ferramentas"), CONTROL("MAX Control"), AUTOMATION("MAX Automation"), DEVELOPER("MAX Developer"), PERMISSIONS("MAX Permissions"), ACTIVITY("MAX Activity"), PROCESSES("MAX Processes"), BACKUP("MAX Backup"), WIRELESS("MAX Wireless"), TEXT_EDITOR("Editor de texto")
+    HOME("Início"), APPS("MAX APPS"), EXPLORER("Explorer"), SHELL("Shell"), FILES("SAF"), TOOLS("Ferramentas"), CONTROL("MAX Control"), AUTOMATION("MAX Automation"), DEVELOPER("MAX Developer"), PERMISSIONS("MAX Permissions"), ACTIVITY("MAX Activity"), PROCESSES("MAX Processes"), BACKUP("MAX Backup"), WIRELESS("MAX Wireless"), TEXT_EDITOR("Editor de texto"), MEDIA("MAX Media")
 }
 
 @Composable
@@ -108,7 +116,7 @@ private fun ShizukuMaxApp() {
                         onOpenControl = { page = MaxPage.CONTROL }, onOpenAutomation = { page = MaxPage.AUTOMATION },
                         onOpenDeveloper = { page = MaxPage.DEVELOPER }, onOpenPermissions = { page = MaxPage.PERMISSIONS },
                         onOpenActivity = { page = MaxPage.ACTIVITY }, onOpenProcesses = { page = MaxPage.PROCESSES },
-                        onOpenBackup = { page = MaxPage.BACKUP }, onOpenWireless = { page = MaxPage.WIRELESS }, onOpenTextEditor = { page = MaxPage.TEXT_EDITOR }
+                        onOpenBackup = { page = MaxPage.BACKUP }, onOpenWireless = { page = MaxPage.WIRELESS }, onOpenTextEditor = { page = MaxPage.TEXT_EDITOR }, onOpenMedia = { page = MaxPage.MEDIA }
                     )
                     MaxPage.APPS -> AppsScreen()
                     MaxPage.EXPLORER -> MaxExplorerScreen()
@@ -119,6 +127,7 @@ private fun ShizukuMaxApp() {
                     )
                     MaxPage.TOOLS -> ToolsScreen()
                     MaxPage.TEXT_EDITOR -> MaxTextEditorScreen()
+                    MaxPage.MEDIA -> MaxMediaScreen()
                     else -> MaxModuleScreen(page)
                 }
             }
@@ -136,7 +145,7 @@ private fun HomeScreen(
     onOpenTools: () -> Unit,
     onOpenControl: () -> Unit = {}, onOpenAutomation: () -> Unit = {}, onOpenDeveloper: () -> Unit = {},
     onOpenPermissions: () -> Unit = {}, onOpenActivity: () -> Unit = {}, onOpenProcesses: () -> Unit = {},
-    onOpenBackup: () -> Unit = {}, onOpenWireless: () -> Unit = {}, onOpenTextEditor: () -> Unit = {}
+    onOpenBackup: () -> Unit = {}, onOpenWireless: () -> Unit = {}, onOpenTextEditor: () -> Unit = {}, onOpenMedia: () -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -164,6 +173,7 @@ private fun HomeScreen(
             ModuleCard("MAX APPS", "Aplicativos instalados, sistema e detalhes", Icons.Default.Apps, onOpenApps)
             ModuleCard("MAX File Manager", "Navegar e gerenciar arquivos escolhidos", Icons.Default.Folder, onOpenFiles)
             ModuleCard("MAX Text Editor", "Abrir, editar e salvar arquivos de texto", Icons.Default.Edit, onOpenTextEditor)
+            ModuleCard("MAX Media", "Visualizar imagens e reproduzir vídeo e áudio", Icons.Default.PlayCircle, onOpenMedia)
         }
         item {
             OutlinedButton(onClick = onOpenTools, modifier = Modifier.fillMaxWidth()) {
@@ -1086,6 +1096,118 @@ private fun MaxModuleScreen(page: MaxPage) {
     }
 }
 
+
+@Composable
+private fun MaxMediaScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var mimeType by remember { mutableStateOf("") }
+    var mediaName by remember { mutableStateOf("Nenhum arquivo selecionado") }
+    var imageBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var status by remember { mutableStateOf("Selecione uma imagem, vídeo ou áudio.") }
+    var loading by remember { mutableStateOf(false) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedUri = uri
+            loading = true
+            imageBitmap = null
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val type = context.contentResolver.getType(uri).orEmpty()
+                        val name = DocumentFile.fromSingleUri(context, uri)?.name ?: "Mídia"
+                        val bitmap = if (type.startsWith("image/")) {
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                            val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
+                            val sample = if (maxDimension > 2048) Integer.highestOneBit(maxDimension / 2048).coerceAtLeast(1) else 1
+                            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                        } else null
+                        Triple(type, name, bitmap)
+                    }
+                }
+                result.onSuccess { (type, name, bitmap) ->
+                    mimeType = type
+                    mediaName = name
+                    imageBitmap = bitmap
+                    status = when {
+                        type.startsWith("image/") && bitmap != null -> "Imagem carregada."
+                        type.startsWith("video/") -> "Vídeo pronto para reprodução."
+                        type.startsWith("audio/") -> "Áudio pronto para reprodução."
+                        else -> "Formato não reconhecido: $type"
+                    }
+                }.onFailure { status = "Falha ao abrir mídia: ${it.message}" }
+                loading = false
+            }
+        }
+    }
+
+    val player = remember(selectedUri, mimeType) {
+        if (selectedUri != null && (mimeType.startsWith("video/") || mimeType.startsWith("audio/"))) {
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(selectedUri!!))
+                prepare()
+                playWhenReady = false
+            }
+        } else null
+    }
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
+
+    Column(Modifier.fillMaxSize().padding(top = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("MAX MEDIA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Visualizador de imagens e reprodutor de áudio e vídeo.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = { picker.launch(arrayOf("image/*", "video/*", "audio/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.FolderOpen, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Abrir arquivo de mídia")
+        }
+        Text(mediaName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (loading) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (imageBitmap != null) {
+            Image(
+                bitmap = imageBitmap!!.asImageBitmap(),
+                contentDescription = mediaName,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentScale = ContentScale.Fit
+            )
+        } else if (player != null) {
+            AndroidView(
+                factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
+                update = { it.player = player },
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            )
+        } else {
+            Card(Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(18.dp)) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.PermMedia, null, modifier = Modifier.size(52.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text("Nenhuma mídia aberta")
+                        Text("Formatos dependem dos codecs suportados pelo Android.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (selectedUri != null) {
+            OutlinedButton(onClick = {
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType.ifBlank { "*/*" }
+                    putExtra(Intent.EXTRA_STREAM, selectedUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(share, "Compartilhar mídia"))
+            }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("Compartilhar mídia")
+            }
+        }
+    }
+}
 
 @Composable
 private fun MaxTextEditorScreen() {
