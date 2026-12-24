@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class MaxPage(val label: String) {
-    HOME("Início"), APPS("MAX APPS"), EXPLORER("Explorer"), SHELL("Shell"), FILES("SAF"), TOOLS("Ferramentas"), CONTROL("MAX Control"), AUTOMATION("MAX Automation"), DEVELOPER("MAX Developer"), PERMISSIONS("MAX Permissions"), ACTIVITY("MAX Activity"), PROCESSES("MAX Processes"), BACKUP("MAX Backup"), WIRELESS("MAX Wireless")
+    HOME("Início"), APPS("MAX APPS"), EXPLORER("Explorer"), SHELL("Shell"), FILES("SAF"), TOOLS("Ferramentas"), CONTROL("MAX Control"), AUTOMATION("MAX Automation"), DEVELOPER("MAX Developer"), PERMISSIONS("MAX Permissions"), ACTIVITY("MAX Activity"), PROCESSES("MAX Processes"), BACKUP("MAX Backup"), WIRELESS("MAX Wireless"), TEXT_EDITOR("Editor de texto")
 }
 
 @Composable
@@ -106,7 +106,7 @@ private fun ShizukuMaxApp() {
                         onOpenControl = { page = MaxPage.CONTROL }, onOpenAutomation = { page = MaxPage.AUTOMATION },
                         onOpenDeveloper = { page = MaxPage.DEVELOPER }, onOpenPermissions = { page = MaxPage.PERMISSIONS },
                         onOpenActivity = { page = MaxPage.ACTIVITY }, onOpenProcesses = { page = MaxPage.PROCESSES },
-                        onOpenBackup = { page = MaxPage.BACKUP }, onOpenWireless = { page = MaxPage.WIRELESS }
+                        onOpenBackup = { page = MaxPage.BACKUP }, onOpenWireless = { page = MaxPage.WIRELESS }, onOpenTextEditor = { page = MaxPage.TEXT_EDITOR }
                     )
                     MaxPage.APPS -> AppsScreen()
                     MaxPage.EXPLORER -> MaxExplorerScreen()
@@ -116,6 +116,7 @@ private fun ShizukuMaxApp() {
                         onChooseFolder = { folderPicker.launch(treeUri) }
                     )
                     MaxPage.TOOLS -> ToolsScreen()
+                    MaxPage.TEXT_EDITOR -> MaxTextEditorScreen()
                     else -> MaxModuleScreen(page)
                 }
             }
@@ -133,7 +134,7 @@ private fun HomeScreen(
     onOpenTools: () -> Unit,
     onOpenControl: () -> Unit = {}, onOpenAutomation: () -> Unit = {}, onOpenDeveloper: () -> Unit = {},
     onOpenPermissions: () -> Unit = {}, onOpenActivity: () -> Unit = {}, onOpenProcesses: () -> Unit = {},
-    onOpenBackup: () -> Unit = {}, onOpenWireless: () -> Unit = {}
+    onOpenBackup: () -> Unit = {}, onOpenWireless: () -> Unit = {}, onOpenTextEditor: () -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -160,6 +161,7 @@ private fun HomeScreen(
             ModuleCard("MAX Wireless", "Configuração da depuração sem fio", Icons.Default.Wifi, onOpenWireless)
             ModuleCard("MAX APPS", "Aplicativos instalados, sistema e detalhes", Icons.Default.Apps, onOpenApps)
             ModuleCard("MAX File Manager", "Navegar e gerenciar arquivos escolhidos", Icons.Default.Folder, onOpenFiles)
+            ModuleCard("MAX Text Editor", "Abrir, editar e salvar arquivos de texto", Icons.Default.Edit, onOpenTextEditor)
         }
         item {
             OutlinedButton(onClick = onOpenTools, modifier = Modifier.fillMaxWidth()) {
@@ -861,5 +863,96 @@ private fun MaxModuleScreen(page: MaxPage) {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun MaxTextEditorScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var fileUri by remember { mutableStateOf<Uri?>(null) }
+    var fileName by remember { mutableStateOf("Nenhum arquivo aberto") }
+    var content by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Abra um arquivo de texto para começar.") }
+    var dirty by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+
+    val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            fileUri = uri
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            ?: error("Não foi possível abrir o arquivo.")
+                    }
+                }
+                result.onSuccess { value ->
+                    if (value.length > 2_000_000) status = "Arquivo maior que o limite de 2 MB."
+                    else {
+                        content = value
+                        fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "Arquivo"
+                        status = "Arquivo aberto em UTF-8."
+                        dirty = false
+                    }
+                }.onFailure { status = "Falha ao abrir: ${it.message}" }
+                busy = false
+            }
+        }
+    }
+    val saveAsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            fileUri = uri
+            fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "Arquivo"
+            scope.launch {
+                busy = true
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(content) }
+                            ?: error("Sem permissão de gravação.")
+                    }
+                }
+                result.onSuccess { status = "Arquivo salvo."; dirty = false }
+                    .onFailure { status = "Falha ao salvar: ${it.message}" }
+                busy = false
+            }
+        }
+    }
+    fun saveCurrent() {
+        val uri = fileUri ?: run { saveAsLauncher.launch("novo-arquivo.txt"); return }
+        scope.launch {
+            busy = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(content) }
+                        ?: error("Sem permissão de gravação.")
+                }
+            }
+            result.onSuccess { status = "Arquivo salvo."; dirty = false }
+                .onFailure { status = "Falha ao salvar: ${it.message}" }
+            busy = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("MAX TEXT EDITOR", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(fileName + if (dirty) " • Não salvo" else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { openLauncher.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript", "application/x-yaml")) }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(6.dp)); Text("Abrir")
+            }
+            Button(onClick = { saveCurrent() }, enabled = dirty && !busy, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Save, null); Spacer(Modifier.width(6.dp)); Text("Salvar")
+            }
+            IconButton(onClick = { saveAsLauncher.launch("novo-arquivo.txt") }, enabled = !busy) { Icon(Icons.Default.SaveAs, "Salvar como") }
+        }
+        OutlinedTextField(value = content, onValueChange = { content = it; dirty = true }, modifier = Modifier.weight(1f).fillMaxWidth(), placeholder = { Text("Conteúdo do arquivo…") }, textStyle = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Text(status, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("Editor UTF-8 para arquivos de texto de até 2 MB. A gravação depende da permissão concedida pelo seletor Android.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
