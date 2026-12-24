@@ -101,6 +101,10 @@ object MaxShizukuService {
     fun searchFiles(root: String, query: String): List<String> = remote?.searchFiles(root, query)?.toList() ?: listOf("ERRO: serviço MAX desconectado.")
     fun createZip(source: String, destinationZip: String): String = remote?.createZip(source, destinationZip) ?: "Serviço MAX desconectado."
     fun extractZip(sourceZip: String, destinationDirectory: String): String = remote?.extractZip(sourceZip, destinationDirectory) ?: "Serviço MAX desconectado."
+    fun trashPath(path: String): String = remote?.trashPath(path) ?: "Serviço MAX desconectado."
+    fun listTrash(): List<String> = remote?.listTrash()?.toList() ?: emptyList()
+    fun restoreTrash(trashId: String): String = remote?.restoreTrash(trashId) ?: "Serviço MAX desconectado."
+    fun permanentlyDeleteTrash(trashId: String): String = remote?.permanentlyDeleteTrash(trashId) ?: "Serviço MAX desconectado."
 
 
     @Synchronized
