@@ -566,6 +566,18 @@ private fun ToolsScreen() {
                         if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     }
                     Text(output, style = MaterialTheme.typography.bodySmall)
+                    if (output.isNotBlank() && !output.startsWith("Conecte")) {
+                        OutlinedButton(onClick = {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Relatório ${page.label} • Shizuku-Max")
+                                putExtra(Intent.EXTRA_TEXT, output)
+                            }
+                            context.startActivity(Intent.createChooser(share, "Compartilhar relatório"))
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("Compartilhar resultado")
+                        }
+                    }
                 }
             }
         }
