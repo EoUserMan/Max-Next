@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class MaxPage(val label: String) {
-    HOME("Início"), APPS("MAX APPS"), EXPLORER("Explorer"), SHELL("Shell"), FILES("SAF"), TOOLS("Ferramentas")
+    HOME("Início"), APPS("MAX APPS"), EXPLORER("Explorer"), SHELL("Shell"), FILES("SAF"), TOOLS("Ferramentas"), CONTROL("MAX Control"), AUTOMATION("MAX Automation"), DEVELOPER("MAX Developer"), PERMISSIONS("MAX Permissions"), ACTIVITY("MAX Activity"), PROCESSES("MAX Processes"), BACKUP("MAX Backup"), WIRELESS("MAX Wireless")
 }
 
 @Composable
@@ -83,6 +83,7 @@ private fun ShizukuMaxApp() {
                                     MaxPage.SHELL -> Icons.Default.Terminal
                                     MaxPage.FILES -> Icons.Default.Folder
                                     MaxPage.TOOLS -> Icons.Default.Build
+                                    else -> Icons.Default.Build
                                 }, contentDescription = item.label)
                             },
                             label = { Text(item.label) }
@@ -101,7 +102,11 @@ private fun ShizukuMaxApp() {
                         onOpenFiles = { page = MaxPage.FILES },
                         onOpenExplorer = { page = MaxPage.EXPLORER },
                         onOpenShell = { page = MaxPage.SHELL },
-                        onOpenTools = { page = MaxPage.TOOLS }
+                        onOpenTools = { page = MaxPage.TOOLS },
+                        onOpenControl = { page = MaxPage.CONTROL }, onOpenAutomation = { page = MaxPage.AUTOMATION },
+                        onOpenDeveloper = { page = MaxPage.DEVELOPER }, onOpenPermissions = { page = MaxPage.PERMISSIONS },
+                        onOpenActivity = { page = MaxPage.ACTIVITY }, onOpenProcesses = { page = MaxPage.PROCESSES },
+                        onOpenBackup = { page = MaxPage.BACKUP }, onOpenWireless = { page = MaxPage.WIRELESS }
                     )
                     MaxPage.APPS -> AppsScreen()
                     MaxPage.EXPLORER -> MaxExplorerScreen()
@@ -111,6 +116,7 @@ private fun ShizukuMaxApp() {
                         onChooseFolder = { folderPicker.launch(treeUri) }
                     )
                     MaxPage.TOOLS -> ToolsScreen()
+                    else -> MaxModuleScreen(page)
                 }
             }
         }
@@ -124,7 +130,10 @@ private fun HomeScreen(
     onOpenFiles: () -> Unit,
     onOpenExplorer: () -> Unit,
     onOpenShell: () -> Unit,
-    onOpenTools: () -> Unit
+    onOpenTools: () -> Unit,
+    onOpenControl: () -> Unit = {}, onOpenAutomation: () -> Unit = {}, onOpenDeveloper: () -> Unit = {},
+    onOpenPermissions: () -> Unit = {}, onOpenActivity: () -> Unit = {}, onOpenProcesses: () -> Unit = {},
+    onOpenBackup: () -> Unit = {}, onOpenWireless: () -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -139,11 +148,16 @@ private fun HomeScreen(
         item { ShizukuStatusCard() }
         item { Text("MÓDULOS MAX", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
         item {
-            ModuleCard("MAX Control", "Permissões, App Ops e configurações autorizadas", Icons.Default.Tune)
+            ModuleCard("MAX Control", "Monitor de bateria, memória e armazenamento", Icons.Default.Tune, onOpenControl)
             ModuleCard("MAX Shell", "Terminal de consultas pelo serviço Shizuku", Icons.Default.Terminal, onOpenShell)
             ModuleCard("MAX Explorer", "Explorador de armazenamento com acesso Shizuku", Icons.Default.FolderOpen, onOpenExplorer)
-            ModuleCard("MAX Automation", "Rotinas, condições e tarefas agendadas", Icons.Default.AccountTree)
-            ModuleCard("MAX Developer", "Logs, diagnóstico e informações do sistema", Icons.Default.Code)
+            ModuleCard("MAX Automation", "Rotinas de diagnóstico em sequência", Icons.Default.AccountTree, onOpenAutomation)
+            ModuleCard("MAX Developer", "Ferramentas técnicas e diagnóstico", Icons.Default.Code, onOpenDeveloper)
+            ModuleCard("MAX Permissions", "Gerenciamento pelas configurações oficiais do Android", Icons.Default.Security, onOpenPermissions)
+            ModuleCard("MAX Activity", "Abrir aplicativos e consultar informações", Icons.Default.Launch, onOpenActivity)
+            ModuleCard("MAX Processes", "Consultar processos do sistema", Icons.Default.Memory, onOpenProcesses)
+            ModuleCard("MAX Backup", "Ferramentas de cópia de arquivos acessíveis", Icons.Default.Backup, onOpenBackup)
+            ModuleCard("MAX Wireless", "Configuração da depuração sem fio", Icons.Default.Wifi, onOpenWireless)
             ModuleCard("MAX APPS", "Aplicativos instalados, sistema e detalhes", Icons.Default.Apps, onOpenApps)
             ModuleCard("MAX File Manager", "Navegar e gerenciar arquivos escolhidos", Icons.Default.Folder, onOpenFiles)
         }
@@ -705,6 +719,78 @@ private fun MaxShellScreen() {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             history.take(4).forEach { item ->
                 AssistChip(onClick = { command = item }, label = { Text(item, maxLines = 1) })
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun MaxModuleScreen(page: MaxPage) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var output by remember { mutableStateOf("Conecte o serviço MAX na aba Ferramentas.") }
+    var busy by remember { mutableStateOf(false) }
+    var packageName by remember { mutableStateOf("") }
+    val actions = when (page) {
+        MaxPage.CONTROL -> listOf("identity" to "Identidade", "android" to "Android", "model" to "Modelo", "storage" to "Armazenamento", "battery" to "Bateria", "memory" to "Memória RAM", "display-size" to "Resolução", "display-density" to "Densidade")
+        MaxPage.AUTOMATION -> listOf("identity" to "Verificar serviço", "battery" to "Verificar bateria", "storage" to "Verificar armazenamento", "memory" to "Verificar memória", "packages" to "Listar aplicativos")
+        MaxPage.DEVELOPER -> listOf("identity" to "UID e processo", "android" to "Versão Android", "model" to "Modelo", "packages" to "Pacotes instalados", "display-size" to "Resolução", "display-density" to "Densidade")
+        MaxPage.PROCESSES -> listOf("processes" to "Listar processos", "packages" to "Listar pacotes", "identity" to "Identidade do serviço")
+        else -> emptyList()
+    }
+    fun run(id: String) {
+        if (!MaxShizukuService.isConnected()) { output = "Conecte e autorize o Shizuku-Max primeiro."; return }
+        scope.launch { busy = true; output = withContext(Dispatchers.IO) { MaxShizukuService.runDiagnostic(id) }; busy = false }
+    }
+    LazyColumn(Modifier.fillMaxSize().padding(top = 18.dp), contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Text(page.label.uppercase(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(when (page) {
+                MaxPage.CONTROL -> "Painel de monitoramento do dispositivo."
+                MaxPage.AUTOMATION -> "Rotinas prontas de diagnóstico. Não alteram configurações sem confirmação."
+                MaxPage.DEVELOPER -> "Consultas técnicas do ambiente Android."
+                MaxPage.PERMISSIONS -> "Gerencie permissões usando as telas oficiais do Android."
+                MaxPage.ACTIVITY -> "Inicie aplicativos e abra suas informações."
+                MaxPage.PROCESSES -> "Consulta somente leitura de processos."
+                MaxPage.BACKUP -> "Cópia de arquivos compartilhados e pastas autorizadas pelo seletor Android."
+                MaxPage.WIRELESS -> "Configurações para iniciar o Shizuku por depuração sem fio."
+                else -> "Ferramentas MAX."
+            }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        when (page) {
+            MaxPage.PERMISSIONS -> {
+                item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Gerenciar aplicativos e permissões") } }
+                item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }, modifier = Modifier.fillMaxWidth()) { Text("Permissões do Shizuku-Max") } }
+                item { Text("O Android exige confirmação do usuário para permissões sensíveis. O MAX não concede permissões silenciosamente.", style = MaterialTheme.typography.bodySmall) }
+            }
+            MaxPage.ACTIVITY -> {
+                item { OutlinedTextField(packageName, { packageName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Pacote do aplicativo") }, singleLine = true) }
+                item { Button(onClick = { val intent = context.packageManager.getLaunchIntentForPackage(packageName.trim()); if (intent != null) context.startActivity(intent) else output = "Activity pública não encontrada." }, enabled = packageName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Iniciar aplicativo") } }
+                item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${packageName.trim()}"))) }, enabled = packageName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Abrir detalhes do aplicativo") } }
+            }
+            MaxPage.BACKUP -> {
+                item { OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)) }, modifier = Modifier.fillMaxWidth()) { Text("Selecionar pasta para cópia") } }
+                item { Text("Dados privados de outros apps e pastas protegidas não podem ser copiados livremente sem os privilégios apropriados.", style = MaterialTheme.typography.bodySmall) }
+            }
+            MaxPage.WIRELESS -> {
+                item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir opções do desenvolvedor") } }
+                item { OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Configurações do Android") } }
+            }
+            else -> {
+                items(actions) { (id, label) ->
+                    OutlinedButton(onClick = { run(id) }, enabled = !busy && MaxShizukuService.isConnected(), modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(label)
+                    }
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text("RESULTADO", color = MaterialTheme.colorScheme.primary); Spacer(Modifier.weight(1f)); if (busy) CircularProgressIndicator(Modifier.size(18.dp)) }
+                    Text(output, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
