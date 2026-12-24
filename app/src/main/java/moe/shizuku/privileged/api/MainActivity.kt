@@ -1525,7 +1525,7 @@ private fun MaxTextEditorScreen() {
             if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             Text(status, modifier = Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text("Linhas: ${content.count { it == '\\n' } + 1} • Caracteres: ${content.length} • Palavras: ${content.trim().split(Regex("\\s+")).count { it.isNotBlank() }} • ${if (codeMode) "Realce básico de sintaxe" else "Texto UTF-8"}",
+        Text("Linhas: ${content.count { it == '\n' } + 1} • Caracteres: ${content.length} • Palavras: ${content.trim().split(Regex("\\s+")).count { it.isNotBlank() }} • ${if (codeMode) "Realce básico de sintaxe" else "Texto UTF-8"}",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
