@@ -20,6 +20,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -123,6 +127,7 @@ private fun HomeScreen(
             Text("SHIZUKU-MAX", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
             Text("Central avançada do Android", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        item { SupabaseStatusCard() }
         item {
             Card(shape = RoundedCornerShape(26.dp)) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -160,6 +165,47 @@ private fun HomeScreen(
                 Icon(Icons.Default.Build, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("Abrir central de ferramentas")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SupabaseStatusCard() {
+    var status by remember { mutableStateOf("Verificando conexão...") }
+    var checking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    val checkConnection: () -> Unit = {
+        scope.launch {
+            checking = true
+            status = try {
+                val code = withContext(Dispatchers.IO) { SupabaseConnection.checkConnection() }
+                if (code in 200..299) "Conectado ao backend" else "Resposta HTTP $code"
+            } catch (error: Exception) {
+                "Falha de conexão: ${error.message ?: "verifique a internet"}"
+            }
+            checking = false
+        }
+    }
+
+    LaunchedEffect(Unit) { checkConnection() }
+
+    Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.CloudDone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text("SUPABASE • BACKEND", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.weight(1f))
+                AssistChip(onClick = {}, label = { Text(if (status == "Conectado ao backend") "Online" else if (checking) "Testando" else "Verificar") })
+            }
+            Text(status, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Conexão HTTPS usando chave pública do aplicativo. Nenhuma chave administrativa é incluída no APK.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = checkConnection, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (checking) "Testando conexão..." else "Testar conexão")
             }
         }
     }
