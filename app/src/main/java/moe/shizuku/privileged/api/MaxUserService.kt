@@ -161,6 +161,96 @@ class MaxUserService : IMaxUserService.Stub {
         }
     }
 
+
+    override fun getFileInfo(path: String): String {
+        val file = safeSharedFile(path) ?: return "ERRO: caminho não permitido."
+        if (!file.exists()) return "ERRO: item não encontrado."
+        return try {
+            val modified = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(file.lastModified()))
+            val type = if (file.isDirectory) "Pasta" else "Arquivo"
+            val size = if (file.isFile) file.length() else directorySize(file, 0)
+            "Nome: ${file.name}\nTipo: $type\nCaminho: ${file.absolutePath}\nTamanho: $size bytes\nÚltima modificação: $modified\nLegível: ${file.canRead()}\nGravável: ${file.canWrite()}"
+        } catch (e: Exception) { "ERRO: ${e.message}" }
+    }
+
+    private fun directorySize(file: File, depth: Int): Long {
+        if (depth > 32) return 0L
+        val children = file.listFiles() ?: return 0L
+        var total = 0L
+        for (child in children) total += if (child.isDirectory) directorySize(child, depth + 1) else child.length()
+        return total
+    }
+
+    override fun searchFiles(root: String, query: String): Array<String> {
+        val base = safeSharedFile(root) ?: return arrayOf("ERRO: caminho não permitido.")
+        val needle = query.trim()
+        if (!base.isDirectory || needle.isBlank()) return arrayOf("ERRO: informe uma pasta e um termo de pesquisa.")
+        val results = ArrayList<String>()
+        fun walk(dir: File, depth: Int) {
+            if (depth > 20 || results.size >= 500) return
+            val children = dir.listFiles() ?: return
+            for (child in children) {
+                if (child.name.contains(needle, ignoreCase = true)) results.add((if (child.isDirectory) "DIR" else "FILE") + "\t" + (if (child.isFile) child.length() else 0L) + "\t" + child.absolutePath)
+                if (child.isDirectory && !child.name.startsWith(".")) walk(child, depth + 1)
+                if (results.size >= 500) return
+            }
+        }
+        walk(base, 0)
+        return results.toTypedArray()
+    }
+
+    override fun createZip(source: String, destinationZip: String): String {
+        val from = safeSharedFile(source) ?: return "ERRO: origem não permitida."
+        val dest = safeSharedFile(destinationZip) ?: return "ERRO: destino não permitido."
+        if (!from.exists() || dest.exists() || dest.isDirectory || !dest.name.endsWith(".zip", true)) return "ERRO: origem ou destino inválido."
+        if (from.isDirectory && dest.path.startsWith(from.path + File.separator)) return "ERRO: ZIP não pode ser criado dentro da origem."
+        return try {
+            java.util.zip.ZipOutputStream(dest.outputStream().buffered()).use { zip ->
+                fun add(file: File, name: String, depth: Int) {
+                    if (depth > 32) throw IllegalStateException("profundidade máxima excedida")
+                    if (file.isDirectory) {
+                        val dirName = if (name.endsWith("/")) name else "$name/"
+                        zip.putNextEntry(java.util.zip.ZipEntry(dirName)); zip.closeEntry()
+                        file.listFiles()?.forEach { child -> add(child, dirName + child.name, depth + 1) }
+                            ?: throw IllegalStateException("sem acesso à pasta")
+                    } else {
+                        zip.putNextEntry(java.util.zip.ZipEntry(name))
+                        file.inputStream().use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                }
+                add(from, from.name, 0)
+            }
+            "Arquivo ZIP criado."
+        } catch (e: Exception) { dest.delete(); "ERRO ao compactar: ${e.message}" }
+    }
+
+    override fun extractZip(sourceZip: String, destinationDirectory: String): String {
+        val archive = safeSharedFile(sourceZip) ?: return "ERRO: ZIP não permitido."
+        val dest = safeSharedFile(destinationDirectory) ?: return "ERRO: destino não permitido."
+        if (!archive.isFile || !archive.name.endsWith(".zip", true) || !dest.isDirectory) return "ERRO: selecione um ZIP e uma pasta de destino existente."
+        var count = 0
+        return try {
+            java.util.zip.ZipInputStream(archive.inputStream().buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (++count > 10000) throw IllegalStateException("limite de entradas excedido")
+                    val output = File(dest, entry.name).canonicalFile
+                    if (output.path != dest.canonicalPath && !output.path.startsWith(dest.canonicalPath + File.separator)) throw SecurityException("entrada ZIP com caminho inválido")
+                    if (entry.isDirectory) {
+                        if (!output.exists() && !output.mkdirs()) throw IllegalStateException("não foi possível criar pasta")
+                    } else {
+                        output.parentFile?.let { if (!it.exists() && !it.mkdirs()) throw IllegalStateException("não foi possível criar pasta") }
+                        if (output.exists()) throw IllegalStateException("destino já contém: ${entry.name}")
+                        output.outputStream().buffered().use { out -> zip.copyTo(out) }
+                    }
+                    zip.closeEntry()
+                }
+            }
+            "ZIP extraído."
+        } catch (e: Exception) { "ERRO ao extrair: ${e.message}" }
+    }
+
     private fun safeSharedFile(path: String): File? = try {
         val root = File("/storage/emulated/0").canonicalFile
         val candidate = File(path).canonicalFile
