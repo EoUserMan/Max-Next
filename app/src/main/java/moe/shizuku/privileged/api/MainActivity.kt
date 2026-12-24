@@ -76,6 +76,8 @@ private fun ShizukuMaxApp() {
     )
     var page by remember { mutableStateOf(MaxPage.HOME) }
     var treeUri by remember { mutableStateOf<Uri?>(null) }
+    var editUri by remember { mutableStateOf<Uri?>(null) }
+    var editName by remember { mutableStateOf("") }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching {
@@ -135,10 +137,11 @@ private fun ShizukuMaxApp() {
                     MaxPage.SHELL -> MaxShellScreen()
                     MaxPage.FILES -> FileManagerScreen(
                         rootUri = treeUri,
-                        onChooseFolder = { folderPicker.launch(treeUri) }
+                        onChooseFolder = { folderPicker.launch(treeUri) },
+                        onEditFile = { uri, name -> editUri = uri; editName = name; page = MaxPage.TEXT_EDITOR }
                     )
                     MaxPage.TOOLS -> ToolsScreen()
-                    MaxPage.TEXT_EDITOR -> MaxTextEditorScreen()
+                    MaxPage.TEXT_EDITOR -> MaxTextEditorScreen(initialUri = editUri, initialName = editName)
                     MaxPage.MEDIA -> MaxMediaScreen()
                     else -> MaxModuleScreen(page)
                 }
@@ -396,7 +399,7 @@ private fun AppsScreen() {
 }
 
 @Composable
-private fun FileManagerScreen(rootUri: Uri?, onChooseFolder: () -> Unit) {
+private fun FileManagerScreen(rootUri: Uri?, onChooseFolder: () -> Unit, onEditFile: (Uri, String) -> Unit) {
     val context = LocalContext.current
     var current by remember(rootUri) { mutableStateOf(rootUri?.let { DocumentFile.fromTreeUri(context, it) }) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -499,6 +502,12 @@ private fun FileManagerScreen(rootUri: Uri?, onChooseFolder: () -> Unit) {
                         showProperties = true
                         selectedItem = null
                     }) { Text("Propriedades") }
+                    val editableExtensions = setOf("txt", "md", "kt", "kts", "java", "json", "xml", "html", "css", "js", "ts", "py", "sh", "sql", "yml", "yaml", "gradle", "properties", "log", "csv")
+                    val canEditText = item.type?.startsWith("text/") == true || item.name.orEmpty().substringAfterLast('.', "").lowercase() in editableExtensions
+                    if (item.isFile && canEditText) TextButton(onClick = {
+                        onEditFile(item.uri, item.name ?: "arquivo.txt")
+                        selectedItem = null
+                    }) { Text("Editar no MAX Text Editor") }
                     TextButton(onClick = { showRename = true }) { Text("Renomear") }
                     TextButton(onClick = {
                         val share = Intent(Intent.ACTION_SEND).apply {
@@ -1494,7 +1503,7 @@ private fun MaxMediaScreen() {
 }
 
 @Composable
-private fun MaxTextEditorScreen() {
+private fun MaxTextEditorScreen(initialUri: Uri? = null, initialName: String = "") {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var fileUri by remember { mutableStateOf<Uri?>(null) }
@@ -1505,6 +1514,30 @@ private fun MaxTextEditorScreen() {
     var busy by remember { mutableStateOf(false) }
     var findText by remember { mutableStateOf("") }
     var replaceText by remember { mutableStateOf("") }
+    LaunchedEffect(initialUri) {
+        val uri = initialUri ?: return@LaunchedEffect
+        busy = true
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: error("Não foi possível abrir o arquivo selecionado.")
+            }
+        }
+        result.onSuccess { value ->
+            if (value.length > 2_000_000) status = "Arquivo maior que o limite de 2 MB."
+            else {
+                fileUri = uri
+                content = value
+                fileName = initialName.ifBlank { DocumentFile.fromSingleUri(context, uri)?.name ?: "Arquivo" }
+                status = "Arquivo aberto no MAX Text Editor."
+                dirty = false
+                findText = ""
+                replaceText = ""
+            }
+        }.onFailure { status = "Falha ao abrir: \${it.message}" }
+        busy = false
+    }
+
     val codeMode = fileName.substringAfterLast('.', "").lowercase() in setOf("kt", "kts", "java", "js", "ts", "json", "xml", "html", "css", "py", "sh", "sql", "yml", "yaml", "gradle")
 
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
