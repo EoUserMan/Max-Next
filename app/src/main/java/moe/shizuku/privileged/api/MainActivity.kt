@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class MaxPage(val label: String) {
-    HOME("Início"), APPS("Aplicativos"), FILES("Arquivos"), TOOLS("Ferramentas")
+    HOME("Início"), APPS("MAX APPS"), EXPLORER("Explorer"), SHELL("Shell"), FILES("SAF"), TOOLS("Ferramentas")
 }
 
 @Composable
@@ -79,8 +79,10 @@ private fun ShizukuMaxApp() {
                                 Icon(when (item) {
                                     MaxPage.HOME -> Icons.Default.Home
                                     MaxPage.APPS -> Icons.Default.Apps
+                                    MaxPage.EXPLORER -> Icons.Default.FolderOpen
+                                    MaxPage.SHELL -> Icons.Default.Terminal
                                     MaxPage.FILES -> Icons.Default.Folder
-                                    MaxPage.TOOLS -> Icons.Default.Terminal
+                                    MaxPage.TOOLS -> Icons.Default.Build
                                 }, contentDescription = item.label)
                             },
                             label = { Text(item.label) }
@@ -97,9 +99,13 @@ private fun ShizukuMaxApp() {
                         },
                         onOpenApps = { page = MaxPage.APPS },
                         onOpenFiles = { page = MaxPage.FILES },
+                        onOpenExplorer = { page = MaxPage.EXPLORER },
+                        onOpenShell = { page = MaxPage.SHELL },
                         onOpenTools = { page = MaxPage.TOOLS }
                     )
                     MaxPage.APPS -> AppsScreen()
+                    MaxPage.EXPLORER -> MaxExplorerScreen()
+                    MaxPage.SHELL -> MaxShellScreen()
                     MaxPage.FILES -> FileManagerScreen(
                         rootUri = treeUri,
                         onChooseFolder = { folderPicker.launch(treeUri) }
@@ -116,6 +122,8 @@ private fun HomeScreen(
     onOpenWirelessSettings: () -> Unit,
     onOpenApps: () -> Unit,
     onOpenFiles: () -> Unit,
+    onOpenExplorer: () -> Unit,
+    onOpenShell: () -> Unit,
     onOpenTools: () -> Unit
 ) {
     LazyColumn(
@@ -132,10 +140,11 @@ private fun HomeScreen(
         item { Text("MÓDULOS MAX", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
         item {
             ModuleCard("MAX Control", "Permissões, App Ops e configurações autorizadas", Icons.Default.Tune)
-            ModuleCard("MAX Terminal + Shell", "Terminal integrado e histórico de comandos", Icons.Default.Terminal)
+            ModuleCard("MAX Shell", "Terminal de consultas pelo serviço Shizuku", Icons.Default.Terminal, onOpenShell)
+            ModuleCard("MAX Explorer", "Explorador de armazenamento com acesso Shizuku", Icons.Default.FolderOpen, onOpenExplorer)
             ModuleCard("MAX Automation", "Rotinas, condições e tarefas agendadas", Icons.Default.AccountTree)
             ModuleCard("MAX Developer", "Logs, diagnóstico e informações do sistema", Icons.Default.Code)
-            ModuleCard("MAX App Manager", "Abrir e inspecionar aplicativos instalados", Icons.Default.Apps, onOpenApps)
+            ModuleCard("MAX APPS", "Aplicativos instalados, sistema e detalhes", Icons.Default.Apps, onOpenApps)
             ModuleCard("MAX File Manager", "Navegar e gerenciar arquivos escolhidos", Icons.Default.Folder, onOpenFiles)
         }
         item {
@@ -232,8 +241,19 @@ private fun AppsScreen() {
     }
 
     Column(Modifier.fillMaxSize().padding(top = 18.dp)) {
-        Text("MAX App Manager", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("${apps.size} aplicativos encontrados", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("MAX APPS", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("${apps.size} aplicativos encontrados", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = {
+                apps = runCatching {
+                    @Suppress("DEPRECATION")
+                    pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                        .sortedBy { pm.getApplicationLabel(it).toString().lowercase() }
+                }.getOrDefault(emptyList())
+            }) { Icon(Icons.Default.Refresh, contentDescription = "Atualizar lista") }
+        }
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
@@ -529,6 +549,162 @@ private fun ToolsScreen() {
                     }
                     Text(output, style = MaterialTheme.typography.bodySmall)
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun MaxExplorerScreen() {
+    val scope = rememberCoroutineScope()
+    var path by remember { mutableStateOf("/storage/emulated/0") }
+    var entries by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf("Conecte o serviço MAX na aba Ferramentas.") }
+    var loading by remember { mutableStateOf(false) }
+
+    fun load(target: String) {
+        scope.launch {
+            loading = true
+            status = "Lendo diretório…"
+            val result = withContext(Dispatchers.IO) { MaxShizukuService.listDirectory(target) }
+            if (result.size == 1 && result.first().startsWith("ERRO:")) {
+                entries = emptyList()
+                status = result.first()
+            } else {
+                entries = result
+                path = target
+                status = "${result.size} itens • somente leitura"
+            }
+            loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) { if (MaxShizukuService.isConnected()) load(path) }
+
+    Column(Modifier.fillMaxSize().padding(top = 18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("MAX EXPLORER", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Navegação pelo serviço Shizuku", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = { load(path) }, enabled = !loading && MaxShizukuService.isConnected()) {
+                Icon(Icons.Default.Refresh, contentDescription = "Atualizar")
+            }
+        }
+        OutlinedTextField(
+            value = path,
+            onValueChange = { path = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Caminho") }
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { load(path.trim()) }, enabled = !loading && path.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FolderOpen, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Abrir caminho")
+            }
+            OutlinedButton(onClick = {
+                val parent = java.io.File(path).parent
+                if (parent != null && parent.startsWith("/storage/emulated/0")) load(parent)
+            }, enabled = !loading && path != "/storage/emulated/0" && MaxShizukuService.isConnected()) {
+                Icon(Icons.Default.ArrowUpward, contentDescription = "Pasta anterior")
+            }
+        }
+        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider()
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 6.dp)) {
+            items(entries, key = { it }) { entry ->
+                val parts = entry.split("\\t", limit = 3)
+                val isDirectory = parts.getOrNull(0) == "DIR"
+                val size = parts.getOrNull(1).orEmpty()
+                val name = parts.getOrNull(2) ?: entry
+                ListItem(
+                    modifier = Modifier.clickable {
+                        if (isDirectory) load("${path.trimEnd('/')}/$name") else selected = "$name • $size bytes"
+                    },
+                    leadingContent = {
+                        Icon(if (isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null,
+                            tint = MaterialTheme.colorScheme.primary)
+                    },
+                    headlineContent = { Text(name, maxLines = 1) },
+                    supportingContent = { Text(if (isDirectory) "Pasta" else "Arquivo • $size bytes") },
+                    trailingContent = { if (isDirectory) Icon(Icons.Default.ChevronRight, null) }
+                )
+                HorizontalDivider()
+            }
+        }
+        Text(
+            "Modo somente leitura. Pastas protegidas como Android/data e Android/obb podem ser bloqueadas pelo Android.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    selected?.let { info ->
+        AlertDialog(onDismissRequest = { selected = null }, title = { Text("Detalhes do arquivo") },
+            text = { Text(info) },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text("Fechar") } })
+    }
+}
+
+@Composable
+private fun MaxShellScreen() {
+    val scope = rememberCoroutineScope()
+    var command by remember { mutableStateOf("id") }
+    var output by remember { mutableStateOf("MAX Shell pronto. Conecte o serviço MAX para executar comandos permitidos.") }
+    var busy by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(listOf("id", "pwd", "getprop ro.build.version.release", "df -h")) }
+
+    fun execute(value: String) {
+        val clean = value.trim()
+        if (clean.isBlank()) return
+        if (!MaxShizukuService.isConnected()) {
+            output = "Serviço MAX desconectado. Abra Ferramentas e conecte o serviço Shizuku."
+            return
+        }
+        scope.launch {
+            busy = true
+            output = "$ $clean\\nExecutando…"
+            val result = withContext(Dispatchers.IO) { MaxShizukuService.executeShell(clean) }
+            output = "$ $clean\\n$result"
+            history = (listOf(clean) + history.filterNot { it == clean }).take(12)
+            busy = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("MAX SHELL", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Terminal Shizuku • comandos de consulta permitidos", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(
+            value = command,
+            onValueChange = { command = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Comando") },
+            placeholder = { Text("Ex.: getprop ro.product.model") }
+        )
+        Button(onClick = { execute(command) }, enabled = !busy && command.isNotBlank() && MaxShizukuService.isConnected(),
+            modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.PlayArrow, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (busy) "Executando…" else "Executar")
+        }
+        Text("Comandos disponíveis: id, whoami, pwd, date, getprop (propriedades permitidas), df -h, ls, pm list packages e dumpsys battery.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("SAÍDA DO TERMINAL", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Card(Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Box(Modifier.fillMaxSize().padding(14.dp)) {
+                Text(output, style = MaterialTheme.typography.bodySmall)
+                if (busy) CircularProgressIndicator(Modifier.align(Alignment.TopEnd).size(18.dp), strokeWidth = 2.dp)
+            }
+        }
+        Text("Comandos recentes", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            history.take(4).forEach { item ->
+                AssistChip(onClick = { command = item }, label = { Text(item, maxLines = 1) })
             }
         }
     }
