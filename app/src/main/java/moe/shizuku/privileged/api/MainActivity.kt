@@ -49,6 +49,7 @@ import androidx.media3.common.MediaItem
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import android.graphics.BitmapFactory
 
@@ -1377,12 +1378,16 @@ private fun MaxMediaScreen() {
     var imageBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var status by remember { mutableStateOf("Selecione uma imagem, vídeo ou áudio.") }
     var loading by remember { mutableStateOf(false) }
+    var imageScale by remember { mutableStateOf(1f) }
+    var imageRotation by remember { mutableStateOf(0f) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedUri = uri
             loading = true
             imageBitmap = null
+            imageScale = 1f
+            imageRotation = 0f
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
@@ -1443,9 +1448,18 @@ private fun MaxMediaScreen() {
             Image(
                 bitmap = imageBitmap!!.asImageBitmap(),
                 contentDescription = mediaName,
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer(
+                    scaleX = imageScale, scaleY = imageScale, rotationZ = imageRotation
+                ),
                 contentScale = ContentScale.Fit
             )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClick = { imageRotation = (imageRotation - 90f) % 360f }) { Icon(Icons.Default.RotateLeft, "Girar para esquerda") }
+                IconButton(onClick = { imageRotation = (imageRotation + 90f) % 360f }) { Icon(Icons.Default.RotateRight, "Girar para direita") }
+                Text("Zoom", style = MaterialTheme.typography.labelMedium)
+                Slider(value = imageScale, onValueChange = { imageScale = it }, valueRange = 1f..4f, modifier = Modifier.weight(1f))
+                IconButton(onClick = { imageScale = 1f; imageRotation = 0f }) { Icon(Icons.Default.RestartAlt, "Redefinir") }
+            }
         } else if (player != null) {
             AndroidView(
                 factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
