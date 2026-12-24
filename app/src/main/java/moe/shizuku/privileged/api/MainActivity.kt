@@ -590,6 +590,8 @@ private fun MaxExplorerScreen() {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var path by remember { mutableStateOf("/storage/emulated/0") }
+    var tabs by remember { mutableStateOf(listOf("/storage/emulated/0")) }
+    var activeTab by remember { mutableStateOf(0) }
     var entries by remember { mutableStateOf<List<String>>(emptyList()) }
     var selected by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("Conecte o serviço MAX na aba Ferramentas.") }
@@ -614,6 +616,7 @@ private fun MaxExplorerScreen() {
                 entries = emptyList(); status = result.first()
             } else {
                 entries = result; path = target; status = "${result.size} itens"
+                tabs = tabs.toMutableList().also { while (it.size <= activeTab) it.add(target); it[activeTab] = target }
             }
             loading = false
         }
@@ -661,6 +664,21 @@ private fun MaxExplorerScreen() {
             IconButton(onClick = { load(path) }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.Refresh, "Atualizar") }
         }
         OutlinedTextField(path, { path = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Caminho") })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEachIndexed { index, tabPath ->
+                AssistChip(onClick = { activeTab = index; load(tabPath) }, label = { Text("Aba " + (index + 1), maxLines = 1) }, leadingIcon = { Icon(Icons.Default.FolderOpen, null) })
+            }
+            IconButton(onClick = {
+                tabs = tabs + path
+                activeTab = tabs.lastIndex
+                load(path)
+            }) { Icon(Icons.Default.Add, "Nova aba") }
+            if (tabs.size > 1) IconButton(onClick = {
+                tabs = tabs.filterIndexed { index, _ -> index != activeTab }
+                activeTab = (activeTab - 1).coerceAtLeast(0)
+                load(tabs[activeTab])
+            }) { Icon(Icons.Default.Close, "Fechar aba atual") }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(searchQuery, { searchQuery = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("Pesquisar em toda a pasta") }, leadingIcon = { Icon(Icons.Default.Search, null) })
             Button(onClick = {
