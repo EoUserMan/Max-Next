@@ -952,6 +952,8 @@ private fun MaxModuleScreen(page: MaxPage) {
     var packageName by remember { mutableStateOf("") }
     var backupSource by remember { mutableStateOf("") }
     var backupDestination by remember { mutableStateOf("") }
+    var backupFolder by remember { mutableStateOf("/storage/emulated/0/MAX_Backups") }
+    var backupVersions by remember { mutableStateOf<List<String>>(emptyList()) }
     val actions = when (page) {
         MaxPage.CONTROL -> listOf("identity" to "Identidade", "android" to "Android", "model" to "Modelo", "storage" to "Armazenamento", "battery" to "Bateria", "memory" to "Memória RAM", "display-size" to "Resolução", "display-density" to "Densidade")
         MaxPage.AUTOMATION -> listOf("identity" to "Verificar serviço", "battery" to "Verificar bateria", "storage" to "Verificar armazenamento", "memory" to "Verificar memória", "packages" to "Listar aplicativos")
@@ -1006,6 +1008,49 @@ private fun MaxModuleScreen(page: MaxPage) {
             MaxPage.BACKUP -> {
                 item { OutlinedTextField(backupSource, { backupSource = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Caminho de origem") }, placeholder = { Text("/storage/emulated/0/Download/arquivo") }) }
                 item { OutlinedTextField(backupDestination, { backupDestination = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Caminho completo do backup") }, placeholder = { Text("/storage/emulated/0/Backups/arquivo") }) }
+                item { OutlinedTextField(backupFolder, { backupFolder = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Pasta do histórico de versões") }) }
+                item {
+                    Button(onClick = {
+                        if (!MaxShizukuService.isConnected()) output = "Conecte o serviço MAX primeiro."
+                        else scope.launch {
+                            busy = true
+                            output = withContext(Dispatchers.IO) { MaxShizukuService.createVersionedBackup(backupSource.trim(), backupFolder.trim()) }
+                            backupVersions = withContext(Dispatchers.IO) { MaxShizukuService.listBackupVersions(backupFolder.trim()) }
+                            busy = false
+                        }
+                    }, enabled = !busy && backupSource.isNotBlank() && backupFolder.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.History, null); Spacer(Modifier.width(8.dp)); Text("Criar versão no histórico")
+                    }
+                }
+                item {
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            busy = true
+                            backupVersions = withContext(Dispatchers.IO) { MaxShizukuService.listBackupVersions(backupFolder.trim()) }
+                            output = "${backupVersions.size} versão(ões) encontrada(s)."
+                            busy = false
+                        }
+                    }, enabled = !busy && backupFolder.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Atualizar histórico")
+                    }
+                }
+                if (backupVersions.isNotEmpty()) {
+                    item { Text("VERSÕES SALVAS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+                    items(backupVersions, key = { it }) { version ->
+                        val parts = version.split('\t', limit = 3)
+                        val versionPath = parts.getOrNull(0).orEmpty()
+                        val modified = parts.getOrNull(1)?.toLongOrNull()?.let { java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it)) } ?: "Data indisponível"
+                        val bytes = parts.getOrNull(2)?.toLongOrNull() ?: 0L
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(versionPath.substringAfterLast("/"), fontWeight = FontWeight.SemiBold)
+                                Text("$modified • $bytes bytes", style = MaterialTheme.typography.bodySmall)
+                                Text(versionPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                TextButton(onClick = { backupSource = versionPath; output = "Versão selecionada. Informe o destino e use a opção de cópia para restaurar." }) { Text("Selecionar para restauração") }
+                            }
+                        }
+                    }
+                }
                 item {
                     Button(onClick = {
                         if (!MaxShizukuService.isConnected()) { output = "Conecte o Shizuku-Max primeiro." }
