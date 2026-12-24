@@ -577,55 +577,58 @@ private fun MaxExplorerScreen() {
     var selected by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("Conecte o serviço MAX na aba Ferramentas.") }
     var loading by remember { mutableStateOf(false) }
+    var dialogValue by remember { mutableStateOf("") }
+    var dialogMode by remember { mutableStateOf("") }
+    var createFolder by remember { mutableStateOf(false) }
 
     fun load(target: String) {
         scope.launch {
             loading = true
-            status = "Lendo diretório…"
             val result = withContext(Dispatchers.IO) { MaxShizukuService.listDirectory(target) }
             if (result.size == 1 && result.first().startsWith("ERRO:")) {
-                entries = emptyList()
-                status = result.first()
+                entries = emptyList(); status = result.first()
             } else {
-                entries = result
-                path = target
-                status = "${result.size} itens • somente leitura"
+                entries = result; path = target; status = "${result.size} itens"
             }
             loading = false
         }
     }
-
+    fun operate(action: String, value: String = "") {
+        val item = selected ?: return
+        scope.launch {
+            loading = true
+            val result = withContext(Dispatchers.IO) {
+                when (action) {
+                    "delete" -> MaxShizukuService.deletePath(item)
+                    "rename" -> MaxShizukuService.renamePath(item, value)
+                    "copy" -> MaxShizukuService.copyPath(item, value)
+                    "move" -> MaxShizukuService.movePath(item, value)
+                    "mkdir" -> MaxShizukuService.createDirectory("${path.trimEnd('/')}/$value")
+                    else -> "Ação desconhecida."
+                }
+            }
+            status = result
+            selected = null
+            dialogMode = ""
+            dialogValue = ""
+            load(path)
+        }
+    }
     LaunchedEffect(Unit) { if (MaxShizukuService.isConnected()) load(path) }
 
     Column(Modifier.fillMaxSize().padding(top = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("MAX EXPLORER", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("Navegação pelo serviço Shizuku", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Gerenciamento de arquivos pelo Shizuku", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = { load(path) }, enabled = !loading && MaxShizukuService.isConnected()) {
-                Icon(Icons.Default.Refresh, contentDescription = "Atualizar")
-            }
+            IconButton(onClick = { load(path) }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.Refresh, "Atualizar") }
         }
-        OutlinedTextField(
-            value = path,
-            onValueChange = { path = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("Caminho") }
-        )
+        OutlinedTextField(path, { path = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Caminho") })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { load(path.trim()) }, enabled = !loading && path.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.FolderOpen, null)
-                Spacer(Modifier.width(6.dp))
-                Text("Abrir caminho")
-            }
-            OutlinedButton(onClick = {
-                val parent = java.io.File(path).parent
-                if (parent != null && parent.startsWith("/storage/emulated/0")) load(parent)
-            }, enabled = !loading && path != "/storage/emulated/0" && MaxShizukuService.isConnected()) {
-                Icon(Icons.Default.ArrowUpward, contentDescription = "Pasta anterior")
-            }
+            Button(onClick = { load(path.trim()) }, enabled = !loading && path.isNotBlank() && MaxShizukuService.isConnected(), modifier = Modifier.weight(1f)) { Text("Abrir caminho") }
+            OutlinedButton(onClick = { val parent = java.io.File(path).parent; if (parent != null && parent.startsWith("/storage/emulated/0")) load(parent) }, enabled = !loading && path != "/storage/emulated/0") { Icon(Icons.Default.ArrowUpward, "Voltar") }
+            OutlinedButton(onClick = { createFolder = true }, enabled = !loading && MaxShizukuService.isConnected()) { Icon(Icons.Default.CreateNewFolder, "Nova pasta") }
         }
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider()
@@ -635,31 +638,47 @@ private fun MaxExplorerScreen() {
                 val isDirectory = parts.getOrNull(0) == "DIR"
                 val size = parts.getOrNull(1).orEmpty()
                 val name = parts.getOrNull(2) ?: entry
+                val fullPath = "${path.trimEnd('/')}/$name"
                 ListItem(
-                    modifier = Modifier.clickable {
-                        if (isDirectory) load("${path.trimEnd('/')}/$name") else selected = "$name • $size bytes"
-                    },
-                    leadingContent = {
-                        Icon(if (isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null,
-                            tint = MaterialTheme.colorScheme.primary)
-                    },
+                    modifier = Modifier.clickable { if (isDirectory) load(fullPath) else selected = fullPath },
+                    leadingContent = { Icon(if (isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary) },
                     headlineContent = { Text(name, maxLines = 1) },
                     supportingContent = { Text(if (isDirectory) "Pasta" else "Arquivo • $size bytes") },
-                    trailingContent = { if (isDirectory) Icon(Icons.Default.ChevronRight, null) }
+                    trailingContent = { IconButton(onClick = { selected = fullPath }) { Icon(Icons.Default.MoreVert, "Ações") } }
                 )
                 HorizontalDivider()
             }
         }
-        Text(
-            "Modo somente leitura. Pastas protegidas como Android/data e Android/obb podem ser bloqueadas pelo Android.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("Operações limitadas ao armazenamento compartilhado acessível. Android/data e Android/obb podem continuar protegidos pelo sistema.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    selected?.let { info ->
-        AlertDialog(onDismissRequest = { selected = null }, title = { Text("Detalhes do arquivo") },
-            text = { Text(info) },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("Fechar") } })
+    if (createFolder) {
+        AlertDialog(onDismissRequest = { createFolder = false }, title = { Text("Nova pasta") },
+            text = { OutlinedTextField(dialogValue, { dialogValue = it }, label = { Text("Nome da pasta") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { createFolder = false; operate("mkdir", dialogValue) }, enabled = dialogValue.isNotBlank()) { Text("Criar") } },
+            dismissButton = { TextButton(onClick = { createFolder = false; dialogValue = "" }) { Text("Cancelar") } })
+    }
+    selected?.let { item ->
+        AlertDialog(onDismissRequest = { selected = null; dialogMode = ""; dialogValue = "" },
+            title = { Text("Ações do item") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(item, style = MaterialTheme.typography.bodySmall)
+                    if (dialogMode.isNotEmpty()) OutlinedTextField(dialogValue, { dialogValue = it }, label = { Text(when(dialogMode) { "rename" -> "Novo nome"; "copy" -> "Caminho de destino"; else -> "Novo caminho" }) }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { if (dialogMode.isEmpty()) dialogMode = "rename" else operate(dialogMode, dialogValue) }) { Text(if (dialogMode == "rename") "Renomear" else "Renomear…") }
+                    TextButton(onClick = { if (dialogMode.isEmpty()) dialogMode = "copy" else operate(dialogMode, dialogValue) }) { Text(if (dialogMode == "copy") "Copiar" else "Copiar…") }
+                    TextButton(onClick = { if (dialogMode.isEmpty()) dialogMode = "move" else operate(dialogMode, dialogValue) }) { Text(if (dialogMode == "move") "Mover" else "Mover…") }
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { operate("delete") }) { Text("Excluir", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { selected = null; dialogMode = ""; dialogValue = "" }) { Text("Fechar") }
+                }
+            })
     }
 }
 
