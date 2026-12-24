@@ -28,6 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import androidx.core.content.FileProvider
@@ -1219,10 +1226,12 @@ private fun MaxTextEditorScreen() {
     var status by remember { mutableStateOf("Abra um arquivo de texto para começar.") }
     var dirty by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var findText by remember { mutableStateOf("") }
+    var replaceText by remember { mutableStateOf("") }
+    val codeMode = fileName.substringAfterLast('.', "").lowercase() in setOf("kt", "kts", "java", "js", "ts", "json", "xml", "html", "css", "py", "sh", "sql", "yml", "yaml", "gradle")
 
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            fileUri = uri
             busy = true
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
@@ -1234,10 +1243,13 @@ private fun MaxTextEditorScreen() {
                 result.onSuccess { value ->
                     if (value.length > 2_000_000) status = "Arquivo maior que o limite de 2 MB."
                     else {
+                        fileUri = uri
                         content = value
-                        fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "Arquivo"
+                        fileName = DocumentFile.fromSingleUri(context, uri)?.name ?: "Arquivo"
                         status = "Arquivo aberto em UTF-8."
                         dirty = false
+                        findText = ""
+                        replaceText = ""
                     }
                 }.onFailure { status = "Falha ao abrir: ${it.message}" }
                 busy = false
@@ -1246,18 +1258,20 @@ private fun MaxTextEditorScreen() {
     }
     val saveAsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
-            fileUri = uri
-            fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "Arquivo"
+            busy = true
             scope.launch {
-                busy = true
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(content) }
                             ?: error("Sem permissão de gravação.")
                     }
                 }
-                result.onSuccess { status = "Arquivo salvo."; dirty = false }
-                    .onFailure { status = "Falha ao salvar: ${it.message}" }
+                result.onSuccess {
+                    fileUri = uri
+                    fileName = DocumentFile.fromSingleUri(context, uri)?.name ?: "Arquivo"
+                    status = "Arquivo salvo."
+                    dirty = false
+                }.onFailure { status = "Falha ao salvar: ${it.message}" }
                 busy = false
             }
         }
@@ -1278,7 +1292,7 @@ private fun MaxTextEditorScreen() {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().padding(top = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("MAX TEXT EDITOR", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(fileName + if (dirty) " • Não salvo" else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1290,13 +1304,58 @@ private fun MaxTextEditorScreen() {
             }
             IconButton(onClick = { saveAsLauncher.launch("novo-arquivo.txt") }, enabled = !busy) { Icon(Icons.Default.SaveAs, "Salvar como") }
         }
-        OutlinedTextField(value = content, onValueChange = { content = it; dirty = true }, modifier = Modifier.weight(1f).fillMaxWidth(), placeholder = { Text("Conteúdo do arquivo…") }, textStyle = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(findText, { findText = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Localizar texto") }, leadingIcon = { Icon(Icons.Default.Search, null) })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(replaceText, { replaceText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("Substituir por") })
+            Column {
+                TextButton(onClick = {
+                    val count = if (findText.isBlank()) 0 else Regex(Regex.escape(findText), RegexOption.IGNORE_CASE).findAll(content).count()
+                    status = if (count == 0) "Nenhuma ocorrência encontrada." else "$count ocorrência(s) encontrada(s)."
+                }, enabled = findText.isNotBlank()) { Text("Localizar") }
+                TextButton(onClick = {
+                    if (findText.isNotBlank()) {
+                        val count = Regex(Regex.escape(findText), RegexOption.IGNORE_CASE).findAll(content).count()
+                        val updated = content.replace(findText, replaceText, ignoreCase = true)
+                        if (updated != content) { content = updated; dirty = true }
+                        status = "$count ocorrência(s) substituída(s)."
+                    }
+                }, enabled = findText.isNotBlank() && !busy) { Text("Substituir tudo") }
+            }
+        }
+        OutlinedTextField(
+            value = content,
+            onValueChange = { content = it; dirty = true },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            placeholder = { Text("Conteúdo do arquivo…") },
+            textStyle = MaterialTheme.typography.bodyMedium,
+            visualTransformation = if (codeMode) MaxCodeVisualTransformation else VisualTransformation.None
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            Text(status, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(status, modifier = Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text("Editor UTF-8 para arquivos de texto de até 2 MB. A gravação depende da permissão concedida pelo seletor Android.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Linhas: ${content.count { it == '\\n' } + 1} • Caracteres: ${content.length} • Palavras: ${content.trim().split(Regex("\\s+")).count { it.isNotBlank() }} • ${if (codeMode) "Realce básico de sintaxe" else "Texto UTF-8"}",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+private val MaxCodeVisualTransformation = VisualTransformation { text ->
+    val highlighted = buildAnnotatedString {
+        append(text)
+        val source = text.text
+        val patterns = listOf(
+            Regex(""([^"\\\\]|\\\\.)*"|'([^'\\\\]|\\\\.)*'") to Color(0xFF9CCC65),
+            Regex("//[^\\n]*|/\\*[\\s\\S]*?\\*/|#[^\\n]*") to Color(0xFF80CBC4),
+            Regex("\\b(fun|class|object|val|var|if|else|when|for|while|return|package|import|public|private|protected|static|void|int|long|boolean|const|let|function|async|await|new|this|try|catch|throw|true|false|null|SELECT|FROM|WHERE|CREATE|TABLE)\\b") to Color(0xFF82AAFF),
+            Regex("\\b[0-9]+(\\.[0-9]+)?\\b") to Color(0xFFF78C6C)
+        )
+        patterns.forEach { (pattern, color) ->
+            pattern.findAll(source).forEach { match ->
+                addStyle(SpanStyle(color = color), match.range.first, match.range.last + 1)
+            }
+        }
+    }
+    TransformedText(highlighted, OffsetMapping.Identity)
 }
 
 private fun openExplorerFile(context: android.content.Context, path: String, share: Boolean) {
